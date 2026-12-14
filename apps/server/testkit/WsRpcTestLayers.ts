@@ -1344,6 +1344,7 @@ export const layerWsRpcTestDefaults = Layer.mergeAll(
   Layer.succeed(
     UsageService.UsageService,
     UsageService.UsageService.of({
+      readWrapped: unusedMethod,
       readSummary: unusedMethod,
       refreshRates: unusedEffect,
     }),
