@@ -1791,7 +1791,7 @@ describe("buildThreadFeed", () => {
       return row?.type === "thinking" ? row.label : undefined;
     };
     expect(present([]).map((row) => row.type)).toEqual(["message", "activity-group", "run-fold"]);
-    expect(present([], "zen").map((row) => row.type)).toEqual(["message"]);
+    expect(present([], "zen").map((row) => row.type)).toEqual(["message", "working-timer"]);
     expect(
       thinkingLabel(
         present([
@@ -1900,8 +1900,9 @@ describe("buildThreadFeed", () => {
     expect(rows([user, passed, thought], "thinkingOnly", running)).toEqual([
       "user",
       "live-activity-row",
+      "working-timer",
     ]);
-    expect(rows([user, passed, thought], "hideAll", running)).toEqual(["user"]);
+    expect(rows([user, passed, thought], "hideAll", running)).toEqual(["user", "working-timer"]);
     expect(rows(turn, "hideAll")).toEqual(["user", "step", "final"]);
     expect(rows(turn, "zen")).toEqual(["user", "final"]);
     const [steer, answer] = [say("steer", 2, true, true), say("answer", 3)];
@@ -1933,14 +1934,27 @@ describe("buildThreadFeed", () => {
     ).toBe(true);
     expect(rows([user, confirmed, passed, final], "zen")).toEqual(["user", "answer", "final"]);
     expect(rows([user, steer, step, passed, final], "zen")).toEqual(["user", "steer", "final"]);
-    expect(rows([user, steer, answer, step], "zen", running)).toEqual(["user", "steer", "answer"]);
-    expect(rows([user, step, passed], "zen", running)).toEqual(["user"]);
-    expect(rows([user], "hideAll", running)).toEqual(["user"]);
-    expect(rows([user, step, passed], "hideAll", running)).toEqual(["user", "step"]);
+    expect(rows([user, steer, answer, step], "zen", running)).toEqual([
+      "user",
+      "steer",
+      "answer",
+      "working-timer",
+    ]);
+    for (const mode of ["hideAll", "thinkingOnly", "zen"] as const) {
+      expect(rows([user], mode, running)).toEqual(["user", "working-timer"]);
+      expect(rows([user, step, passed], mode, running)).toEqual(
+        mode === "zen" ? ["user", "working-timer"] : ["user", "step", "working-timer"],
+      );
+    }
     expect(rows(turn, "zen", { ...running, turnEnded: true })).toEqual(["user", "final"]);
     const nextRun = { ...running, runId: RunId.make("run-2") };
     const followUp = { ...say("follow-up", 6, true), runId: nextRun.runId };
-    expect(rows([...turn, followUp], "zen", nextRun)).toEqual(["user", "final", "follow-up"]);
+    expect(rows([...turn, followUp], "zen", nextRun)).toEqual([
+      "user",
+      "final",
+      "follow-up",
+      "working-timer",
+    ]);
     const wake: OrchestrationV2TurnItem = {
       ...base("wake", at(6), 5),
       runId: nextRun.runId,
@@ -1949,7 +1963,7 @@ describe("buildThreadFeed", () => {
       outcome: "completed",
       summary: "Task finished",
     };
-    expect(rows([user, final, wake], "zen", nextRun)).toEqual(["user", "final"]);
+    expect(rows([user, final, wake], "zen", nextRun)).toEqual(["user", "final", "working-timer"]);
   });
 });
 

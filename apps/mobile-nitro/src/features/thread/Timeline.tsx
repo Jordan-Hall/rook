@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -1079,6 +1080,22 @@ function ShimmerWorkContent(props: {
   );
 }
 
+function WorkingTimer(props: { readonly startedAt: string }) {
+  const theme = useTheme();
+  const m = useMessages();
+  const { threadRef } = useActions();
+  const nowMs = toServerClock(threadRef.environmentId, useSecondClock(true));
+  const seconds = Math.floor((nowMs - Date.parse(props.startedAt)) / 1_000);
+  const duration = seconds > 0 ? formatDuration(seconds * 1_000, m) : m(msg`${{ seconds: 0 }}s`);
+  return (
+    <View layout={RUN_FOLD_OUTER}>
+      <Text fontSize={14} color={theme.muted} numberOfLines={1}>
+        {m(msg`Working for ${{ duration }}`)}
+      </Text>
+    </View>
+  );
+}
+
 function ThinkingRow(props: { readonly entry: Extract<ThreadFeedEntry, { type: "thinking" }> }) {
   const m = useMessages();
   const label = props.entry.providerStartingLabel ?? props.entry.label ?? m(msg("Thinking"));
@@ -1876,6 +1893,8 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
           worktreeSetupFold={props.row.worktreeSetupFold}
         />
       );
+    case "working-timer":
+      return <WorkingTimer startedAt={entry.createdAt} />;
     case "thinking":
       return <ThinkingRow entry={entry} />;
     case "work-toggle":
