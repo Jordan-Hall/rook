@@ -337,6 +337,7 @@ describe("DesktopUpdates", () => {
 
         const result = yield* updates.install;
         assert.isTrue(result.accepted);
+        assert.isNull(result.state.message);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
@@ -553,6 +554,7 @@ describe("DesktopUpdates", () => {
   // regression: #52086 a launch while the Windows installer was still running flagged a failure
   it.effect("waits for a recent install to finish before flagging it as not applied", () => {
     const harness = makeHarness({
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
       installRecord: JSON.stringify({
         fromVersion: "1.2.3",
         targetVersion: "1.2.4",
@@ -570,6 +572,7 @@ describe("DesktopUpdates", () => {
 
         yield* TestClock.adjust("5 minutes");
         assert.equal((yield* updates.getState).notAppliedVersion, "1.2.4");
+        assert.equal(harness.downloadCount(), 0);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

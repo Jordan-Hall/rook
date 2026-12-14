@@ -191,16 +191,13 @@ export async function installLocalUpdate(
 ): Promise<boolean> {
   try {
     const result = await installDesktopUpdate(bridge, expectedVersion);
-    if (!result.accepted) {
-      showDesktopUpdateDownloadedToast(bridge, result.state);
+    const actionError = getDesktopUpdateActionError(result, expectedVersion);
+    if (actionError) {
+      reportError(m(msg("Could not install update")), actionError);
       return false;
     }
-    const actionError = shouldToastDesktopUpdateActionResult(result)
-      ? getDesktopUpdateActionError(result)
-      : null;
-    if (!actionError) return true;
-    reportError(m(msg("Could not install update")), actionError);
-    return false;
+    if (!result.accepted) showDesktopUpdateDownloadedToast(bridge, result.state);
+    return result.accepted;
   } catch (error) {
     reportError(
       m(msg("Could not install update")),
