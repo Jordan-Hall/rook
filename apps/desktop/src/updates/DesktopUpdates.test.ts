@@ -187,8 +187,12 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
-  it.effect("checks shortly after startup, every hour, and after a wake", () => {
-    const harness = makeHarness();
+  it.effect("downloads on startup and refreshes in the background without installing", () => {
+    let version = "1.2.4";
+    const harness = makeHarness({
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version })),
+      downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version })),
+    });
 
     return Effect.scoped(
       Effect.gen(function* () {
@@ -197,16 +201,28 @@ describe("DesktopUpdates", () => {
 
         yield* TestClock.adjust("15 seconds");
         assert.equal(harness.checkCount(), 1);
+        assert.equal((yield* updates.getState).downloadedVersion, "1.2.4");
 
         yield* TestClock.adjust("59 minutes");
         assert.equal(harness.checkCount(), 1);
 
         yield* TestClock.adjust("1 minute");
         assert.equal(harness.checkCount(), 2);
+        assert.equal(harness.downloadCount(), 1);
 
+        version = "1.2.5";
         harness.emit("resume");
         yield* TestClock.adjust("15 seconds");
         assert.equal(harness.checkCount(), 3);
+        assert.equal(harness.downloadCount(), 2);
+        assert.equal((yield* updates.getState).downloadedVersion, version);
+        assert.deepEqual(harness.installSteps, []);
+
+        version = "1.2.6";
+        assert.isTrue((yield* updates.install).accepted);
+        assert.equal(harness.checkCount(), 3);
+        assert.equal(harness.downloadCount(), 2);
+        assert.equal(harness.quitAndInstalls(), 1);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
@@ -248,6 +264,7 @@ describe("DesktopUpdates", () => {
         online = true;
         yield* TestClock.adjust("2 minutes");
         assert.equal(harness.checkCount(), 2);
+        assert.equal(harness.downloadCount(), 1);
         yield* TestClock.adjust("2 minutes");
         assert.equal(harness.checkCount(), 2);
       }),
@@ -428,6 +445,7 @@ describe("DesktopUpdates", () => {
         yield* flushCallbacks;
 
         published = "1.2.4";
+        yield* TestClock.adjust("15 seconds");
         const result = yield* updates.installPrepared("1.2.5");
         assert.isTrue(result.accepted);
         assert.equal(harness.downloadCount(), 1);
@@ -526,6 +544,8 @@ describe("DesktopUpdates", () => {
         const state = yield* updates.getState;
         assert.equal(state.status, "available");
         assert.equal(state.notAppliedVersion, "1.2.4");
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(harness.downloadCount(), 0);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
