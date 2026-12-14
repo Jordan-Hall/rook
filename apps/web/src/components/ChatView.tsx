@@ -2901,6 +2901,7 @@ export default function ChatView(props: ChatViewProps) {
     activeBranchMismatchKey,
     attentionNow,
     workNow,
+    stopBackgroundFromComposer,
     childInputNow,
     goalNow,
     handleSwitchCheckoutToThread,
@@ -4373,7 +4374,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 phase={phase}
                                 canSteer={canSteer}
-                                canInterrupt={canInterruptRunningThread}
+                                canInterrupt={
+                                  canInterruptRunningThread || stopBackgroundFromComposer !== null
+                                }
                                 isSendBusy={
                                   (isSendBusy && !sendQueuesBehindSetup) ||
                                   (setupQueueSendThreadKey !== null &&
@@ -4475,7 +4478,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
                                 captureDetachedSend={captureDetachedSend}
                                 onResume={onComposerResumeStable}
-                                onInterrupt={onInterruptStable}
+                                onInterrupt={stopBackgroundFromComposer ?? onInterruptStable}
                                 onSelectActivePendingUserInputOption={
                                   onSelectActivePendingUserInputOptionStable
                                 }
