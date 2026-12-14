@@ -1,5 +1,6 @@
 import { msg, useGT, useMessages } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { hidesToolActivity } from "@t3tools/client-runtime/work-log/presentation";
 import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -58,7 +59,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { titleRegenerationToast } from "../threadTitleRegenerationToast";
 import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { getClientSettings } from "../../hooks/useSettings";
+import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { eventDocument, useOwnerWindow } from "../../lib/ownerWindow";
 import { popOutThread, useReturnToMainWindow } from "../../threadPopoutActions";
 import { threadPopoutsSupported } from "../../threadPopoutStore";
@@ -442,6 +443,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     void handleSwitchCheckoutToThread();
   });
   const activeBackgroundTasks = activeThread ? pendingBackgroundTasks : [];
+  const hideToolActivity = useClientSettings((settings) =>
+    hidesToolActivity(settings.toolCallVisibility),
+  );
   const [backgroundWorkStops, setBackgroundWorkStops] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
@@ -659,6 +663,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           environmentId,
           threadId: activeThread.id,
           tasks: activeBackgroundTasks,
+          hideBackground: hideToolActivity,
           turnItems,
           // Interrupt stops the active run first, not this work; the composer owns that Stop.
           stopDisabled: runIsLive || !canOperateThread || isStoppingBackgroundWork,
@@ -801,6 +806,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         ? runStopNow
         : (backgroundWorkNow?.userAction ?? childInputNow),
     workNow: runStop?.state === "stopping" ? runStopNow : (backgroundWorkNow?.background ?? null),
+    // Without the background row, its Stop belongs in the composer once the live turn ends.
+    isStoppingBackgroundWork,
+    stopBackgroundFromComposer:
+      hideToolActivity &&
+      !backgroundWorkNow?.userAction &&
+      activeBackgroundTasks.length > 0 &&
+      !runIsLive &&
+      canOperateThread
+        ? handleStopBackgroundWorkStable
+        : null,
     childInputNow,
     goalNow,
     handleSwitchCheckoutToThread,
