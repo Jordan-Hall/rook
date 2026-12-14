@@ -2901,6 +2901,7 @@ export default function ChatView(props: ChatViewProps) {
     activeBranchMismatchKey,
     attentionNow,
     workNow,
+    isStoppingBackgroundWork,
     stopBackgroundFromComposer,
     childInputNow,
     goalNow,
@@ -2953,7 +2954,9 @@ export default function ChatView(props: ChatViewProps) {
     persistThreadSettingsForNextTurn,
   });
   const stopTarget = stopBackgroundFromComposer
-    ? "background"
+    ? isStoppingBackgroundWork
+      ? "stoppingBackground"
+      : "background"
     : canInterruptRunningThread
       ? "run"
       : null;
