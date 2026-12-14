@@ -131,8 +131,8 @@ export function useUpdateEverything(
       downloadLocal,
       installLocal,
     }: {
-      downloadLocal?: (reportError: ReportLocalUpdateError) => Promise<boolean>;
-      installLocal?: (reportError: ReportLocalUpdateError) => Promise<boolean>;
+      downloadLocal?: (reportError: ReportLocalUpdateError) => Promise<string | null>;
+      installLocal?: (reportError: ReportLocalUpdateError, version: string) => Promise<boolean>;
     }) => {
       const localFailures: Array<string> = [];
       const reportLocalError: ReportLocalUpdateError = (title, description) => {
@@ -179,7 +179,8 @@ export function useUpdateEverything(
       const finishedServers: Array<{ label: string; outcome: ServerUpdateOutcome }> = [];
       try {
         const outcome = await runUpdateEverything({
-          ...(downloadLocal ? { downloadLocal: () => downloadLocal(reportLocalError) } : {}),
+          prepareLocal: () =>
+            downloadLocal ? downloadLocal(reportLocalError) : Promise.resolve(localVersion),
           updateProviders: async () => {
             const runs = await providers.updateAll({ quiet: true });
             const outcomes = runs.map((run) => {
@@ -268,13 +269,16 @@ export function useUpdateEverything(
             servers: finished,
             providers: outcome.providers,
           });
-        if (outcome.localReady && installLocal) {
+        if (outcome.localVersion !== null && installLocal) {
           if (await waitForUpdateRestart(UPDATE_RESTART_DELAY_MS)) {
             setUpdateEverythingRun(
               (run) => run && { ...run, phase: "installing", restartAt: null },
             );
-            saveUpdateEverythingResult({ ...result(finishedServers), localVersion });
-            if (await installLocal(reportLocalError)) return;
+            saveUpdateEverythingResult({
+              ...result(finishedServers),
+              localVersion: outcome.localVersion,
+            });
+            if (await installLocal(reportLocalError, outcome.localVersion)) return;
             clearSavedUpdateEverythingResult();
           }
         }
