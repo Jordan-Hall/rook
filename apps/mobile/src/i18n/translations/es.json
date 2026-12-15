@@ -1,4 +1,8 @@
 {
+  "d17918a812b2dffc": "Control del equipo anfitrión por agentes",
+  "b439dcc8ad14cee6": "Permite que los agentes vean y controlen la pantalla, el ratón y el teclado de este equipo. Si está desactivado, los agentes usan un escritorio aislado.",
+  "8ef75b325801f87b": "uso del ordenador",
+  "fc9a91fee528164b": "control del equipo anfitrión",
   "50b334d6f70f8d11": "Audio original",
   "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",

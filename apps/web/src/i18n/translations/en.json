@@ -23269,5 +23269,10 @@
         "stopped": "Stopped searching T3 tools"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Allow agents in this project to see and control this computer's screen, mouse and keyboard. Agents use a sandboxed desktop when this is off. Needs full access mode.",
+  "e6a15454407b83e5": "Allow agents to see and control this computer's screen, mouse and keyboard. Agents use a sandboxed desktop when this is off. Projects can override it.",
+  "009f32061451468c": "Reset host computer control to default",
+  "d17918a812b2dffc": "Agent host computer control",
+  "89ab8d294ebc7245": "computer use desktop screen mouse keyboard sandbox container drive control host"
 }

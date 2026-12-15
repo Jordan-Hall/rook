@@ -23410,5 +23410,10 @@
         "stopped": "Slutade söka bland T3-verktyg"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Låter agenter i det här projektet se och styra datorns skärm, mus och tangentbord. När det är av använder agenter ett isolerat skrivbord. Kräver läget fullständig åtkomst.",
+  "e6a15454407b83e5": "Låter agenter se och styra datorns skärm, mus och tangentbord. När det är av använder agenter ett isolerat skrivbord. Projekt kan åsidosätta det.",
+  "009f32061451468c": "Återställ styrning av värddatorn till standard",
+  "d17918a812b2dffc": "Agenters styrning av värddatorn",
+  "89ab8d294ebc7245": "computer use datoranvändning skrivbord skärm mus tangentbord sandlåda sandbox container styra styrning värd host"
 }

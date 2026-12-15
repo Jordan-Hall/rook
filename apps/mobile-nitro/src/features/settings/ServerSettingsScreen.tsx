@@ -64,6 +64,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "enableAgentHostComputerControl",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -713,6 +714,17 @@ export function ServerSettingsScreen() {
                 "enableAgentBrowserAccess",
                 m(msg("Agent browser access")),
                 m(msg("Allow agents to use the in-app preview browser.")),
+              )}
+            </GroupedSection>
+            <GroupedSection title={m(msg("Computer use"))}>
+              {toggle(
+                "enableAgentHostComputerControl",
+                m(msg("Agent host computer control")),
+                m(
+                  msg(
+                    "Allow agents to see and control this computer's screen, mouse and keyboard. Agents use a sandboxed desktop when this is off.",
+                  ),
+                ),
               )}
             </GroupedSection>
             {!projectSelected && autoSettleRef !== null ? (

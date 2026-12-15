@@ -1132,6 +1132,50 @@ function AgentBrowserAccessSetting() {
   );
 }
 
+function AgentHostComputerControlSetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const { scope } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
+
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["enableAgentHostComputerControl"]}
+      {...searchableSetting("agent-host-computer-control")}
+      description={
+        isProjectScope
+          ? gt`Allow agents in this project to see and control this computer's screen, mouse and keyboard. Agents use a sandboxed desktop when this is off. Needs full access mode.`
+          : gt`Allow agents to see and control this computer's screen, mouse and keyboard. Agents use a sandboxed desktop when this is off. Projects can override it.`
+      }
+      resetAction={
+        settings.enableAgentHostComputerControl !==
+        DEFAULT_SERVER_SETTINGS.enableAgentHostComputerControl ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset host computer control to default`}
+            onClick={() =>
+              updateSettings({
+                enableAgentHostComputerControl:
+                  DEFAULT_SERVER_SETTINGS.enableAgentHostComputerControl,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["enableAgentHostComputerControl"]}
+          aria-label={gt`Agent host computer control`}
+          checked={settings.enableAgentHostComputerControl}
+          onCheckedChange={(enabled) => updateSettings({ enableAgentHostComputerControl: enabled })}
+        />
+      }
+    />
+  );
+}
+
 function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1717,9 +1761,13 @@ export function BrowserSettingsPanel() {
 }
 
 export function DevicesSettingsPanel() {
+  const gt = useGT();
   return (
     <SettingsPageContainer>
       <DeviceIntegrationSettings />
+      <SettingsSection id="computer-use" title={gt`Computer use`}>
+        <AgentHostComputerControlSetting />
+      </SettingsSection>
     </SettingsPageContainer>
   );
 }

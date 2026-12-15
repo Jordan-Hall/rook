@@ -1,4 +1,8 @@
 {
+  "d17918a812b2dffc": "Agenters styrning av värddatorn",
+  "b439dcc8ad14cee6": "Låter agenter se och styra datorns skärm, mus och tangentbord. När det är av använder agenter ett isolerat skrivbord.",
+  "8ef75b325801f87b": "datoranvändning",
+  "fc9a91fee528164b": "styrning av värddatorn",
   "50b334d6f70f8d11": "Originalljud",
   "e5b62c3f63ffccc9": "Bifoga inspelningen utan att transkribera den när modellen stöder ljud.",
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",

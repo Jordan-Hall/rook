@@ -23681,5 +23681,10 @@
         "stopped": "Arrêt de la recherche d’outils T3"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Autorise les agents de ce projet à voir et contrôler l'écran, la souris et le clavier de cet ordinateur. Désactivé, les agents utilisent un bureau isolé. Nécessite le mode accès complet.",
+  "e6a15454407b83e5": "Autorise les agents à voir et contrôler l'écran, la souris et le clavier de cet ordinateur. Désactivé, les agents utilisent un bureau isolé. Les projets peuvent le remplacer.",
+  "009f32061451468c": "Réinitialiser le contrôle de l'ordinateur hôte",
+  "d17918a812b2dffc": "Contrôle de l'ordinateur hôte par les agents",
+  "89ab8d294ebc7245": "computer use utilisation ordinateur bureau écran souris clavier sandbox conteneur piloter contrôle hôte host"
 }
