@@ -904,13 +904,9 @@ jobs:
         with:
           install-args: --filter=@t3tools/scripts...
 
-      # Overlaps the artifact downloads. The wait below ends it before any
-      # workspace script runs, so the Play key lives only in this process.
-      # `exec` lets the runner's stop signals reach node directly.
       - id: android_apk
         name: Download nightly Android APK
         if: github.repository == 'pingdotgg/t3code' && needs.preflight.outputs.release_channel == 'nightly'
-        background: true
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -951,11 +947,6 @@ jobs:
           fi
           sha256sum "${archives[@]}" > SHA256SUMS
           cat SHA256SUMS
-
-      # Always runs, even after a failed step, and keeps that failure.
-      - name: Wait for nightly Android APK
-        if: github.repository == 'pingdotgg/t3code' && needs.preflight.outputs.release_channel == 'nightly'
-        wait: android_apk
 
       # The desktop build omits the publish config for preview versions, so
       # electron-builder emits no updater manifests for them. Refuse to publish
