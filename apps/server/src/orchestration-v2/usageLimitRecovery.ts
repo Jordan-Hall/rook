@@ -3,7 +3,11 @@ import {
   MessageId,
   type ModelSelection,
   type OrchestrationV2Command,
+  type ServerProvider,
+  type ServerSettings,
 } from "@t3tools/contracts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { pickUsageLimitFailover } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -74,7 +78,7 @@ export function limitRecoveryCommand(
 }
 
 /** Continues a freshly limited thread on `selection`, a model that still has usage. */
-export function limitFailoverCommand(
+function limitFailoverCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
   selection: ModelSelection,
   nowMs: number,
@@ -106,4 +110,34 @@ export function limitFailoverCommand(
     createdBy: "agent",
     creationSource: "server",
   };
+}
+
+/** With failover on, a limited thread moves to a model with usage left; otherwise, or with none free, it waits for the reset. */
+export function limitedThreadCommand(
+  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
+  settings: ServerSettings,
+  providers: readonly ServerProvider[],
+  nowMs: number,
+): OrchestrationV2Command | null {
+  const selection = settings.failoverLimitedThreads
+    ? pickUsageLimitFailover({
+        current: thread.modelSelection,
+        fallbackSelection: resolveProjectSettings(settings, thread.projectId).settings
+          .fallbackModelSelection,
+        favorites: settings.favorites ?? [],
+        providers,
+        now: nowMs,
+        settings,
+        projectId: thread.projectId,
+      })
+    : null;
+  return (
+    (selection === null ? null : limitFailoverCommand(thread, selection, nowMs)) ??
+    limitRecoveryCommand(
+      thread,
+      settings.autoResumeLimitedThreads,
+      nowMs,
+      settings.snoozeLimitedThreads,
+    )
+  );
 }

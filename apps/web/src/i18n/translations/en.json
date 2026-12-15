@@ -1,4 +1,7 @@
 {
+  "6b87d424ff11d9e3": "Switch models when a usage limit is hit",
+  "56f73f236bf32790": "Continue on your fallback model, then favorites, until the limit resets.",
+  "5f1a763d92478006": "usage quota rate limit fallback favorite model failover switch",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
   "86e2b95d33827ca8": "Voice settings",
   "fb3692e31c480e22": "Record audio",

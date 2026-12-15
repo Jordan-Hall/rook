@@ -1,6 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  DEFAULT_SERVER_SETTINGS,
   MessageId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -24,11 +28,12 @@ import {
   makeRun,
   makeThread,
   runEvent,
+  TEST_MODEL_SELECTION,
   threadCreatedEvent,
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { limitedThreadCommand, limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
 it.effect("idle sweeps skip SQL until the next wake time or a relevant event", () =>
   Effect.gen(function* () {
@@ -172,6 +177,8 @@ const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
     pendingRuntimeRequest: null,
     limitRecovery: null,
     snoozedUntil: null,
+    modelSelection: TEST_MODEL_SELECTION,
+    projectId: ProjectId.make("project:limited"),
   };
   return candidate;
 };
@@ -187,5 +194,45 @@ describe("limitRecoveryCommand arming", () => {
     const thread = failedThread(6 * HOUR_MS, HOUR_MS);
     const arm = limitRecoveryCommand(thread, true, nowMs);
     assert.equal(arm?.type, "thread.metadata.update");
+  });
+});
+
+describe("limitedThreadCommand failover", () => {
+  const fallback = {
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-fable-5-1",
+  };
+  const fallbackProvider = {
+    instanceId: fallback.instanceId,
+    driver: ProviderDriverKind.make("claudeAgent"),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-10-19T11:00:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+  } as const;
+
+  it.each([
+    ["switches to the fallback model", true, [fallbackProvider], "message.dispatch"],
+    ["waits for the reset when no model is free", true, [], "thread.metadata.update"],
+    ["waits for the reset with failover off", false, [fallbackProvider], "thread.metadata.update"],
+  ] as const)("%s", (_name, failoverLimitedThreads, providers, expected) => {
+    const command = limitedThreadCommand(
+      failedThread(HOUR_MS, -HOUR_MS),
+      {
+        ...DEFAULT_SERVER_SETTINGS,
+        autoResumeLimitedThreads: true,
+        failoverLimitedThreads,
+        fallbackModelSelection: fallback,
+      },
+      providers,
+      nowMs,
+    );
+    assert.equal(command?.type, expected);
+    if (command?.type === "message.dispatch") assert.deepEqual(command.modelSelection, fallback);
   });
 });

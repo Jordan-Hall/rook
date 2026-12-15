@@ -12,10 +12,8 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { pickUsageLimitFailover } from "@t3tools/shared/usageLimits";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import { limitFailoverCommand, limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { limitedThreadCommand } from "./usageLimitRecovery.ts";
 
 // Events that can make a thread a candidate or change its command; streaming items cannot.
 const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
@@ -57,26 +55,7 @@ const makeSweep = Effect.gen(function* () {
         : [];
     let acted = false;
     for (const thread of candidates) {
-      const selection = failover
-        ? pickUsageLimitFailover({
-            current: thread.modelSelection,
-            fallbackSelection: resolveProjectSettings(preferences, thread.projectId).settings
-              .fallbackModelSelection,
-            favorites: preferences.favorites ?? [],
-            providers,
-            now: nowMs,
-            settings: preferences,
-            projectId: thread.projectId,
-          })
-        : null;
-      const command =
-        (selection === null ? null : limitFailoverCommand(thread, selection, nowMs)) ??
-        limitRecoveryCommand(
-          thread,
-          preferences.autoResumeLimitedThreads,
-          nowMs,
-          preferences.snoozeLimitedThreads,
-        );
+      const command = limitedThreadCommand(thread, preferences, providers, nowMs);
       if (command === null) continue;
       acted = true;
       yield* Effect.gen(function* () {

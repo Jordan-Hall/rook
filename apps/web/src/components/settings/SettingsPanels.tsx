@@ -604,6 +604,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.snoozeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads
       ? [gt`Snooze until limits reset`]
       : []),
+    ...(settings.failoverLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.failoverLimitedThreads
+      ? [gt`Switch models when a usage limit is hit`]
+      : []),
     ...(!sameSnoozePresets(settings.snoozePresets, DEFAULT_UNIFIED_SETTINGS.snoozePresets)
       ? [gt`Snooze options`]
       : []),
@@ -799,6 +802,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
+      failoverLimitedThreads: DEFAULT_UNIFIED_SETTINGS.failoverLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
@@ -2239,6 +2243,22 @@ export function ThreadsSettingsPanel() {
                 updateSettings({ snoozeLimitedThreads: Boolean(checked) })
               }
               aria-label={gt`Snooze until limits reset`}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          {...setting("failover-limited-threads")}
+          description={gt`Continue on your fallback model, then favorites, until the limit resets.`}
+          settingKeys={["failoverLimitedThreads"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["failoverLimitedThreads"]}
+              checked={settings.failoverLimitedThreads}
+              onCheckedChange={(checked) =>
+                updateSettings({ failoverLimitedThreads: Boolean(checked) })
+              }
+              aria-label={gt`Switch models when a usage limit is hit`}
             />
           }
         />

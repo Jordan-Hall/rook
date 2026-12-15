@@ -735,6 +735,13 @@ export function ServerSettingsScreen() {
                     ),
                   ),
                 )}
+                {toggle(
+                  "failoverLimitedThreads",
+                  m(msg("Switch models when a usage limit is hit")),
+                  m(
+                    msg("Continue on your fallback model, then favorites, until the limit resets."),
+                  ),
+                )}
               </GroupedSection>
             ) : null}
             {autoSettleRef !== null ? (

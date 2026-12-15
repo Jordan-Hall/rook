@@ -2484,6 +2484,42 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         ]);
       }),
     );
+
+    it.effect("marks usage-limited models and lists usage windows, most used first", () =>
+      Effect.gen(function* () {
+        const resetsAt = "2099-01-01T00:00:00.000Z";
+        const [codex, opencode] = catalog;
+        const providers = [
+          {
+            ...codex!,
+            usageLimits: {
+              checkedAt: resetsAt,
+              windows: [
+                { id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 30.4 },
+                {
+                  id: "sol",
+                  kind: "session",
+                  label: "Sol",
+                  usedPercent: 100,
+                  resetsAt,
+                  modelIds: ["gpt-6"],
+                },
+              ],
+            },
+          } satisfies ServerProvider,
+          opencode!,
+        ];
+        const result = (yield* capabilitiesWith(undefined, providers)).providers[0];
+        assert.deepEqual(
+          result?.models.slice(0, 2).map((entry) => entry.usageLimited),
+          [{ window: "Sol", resetsAt }, undefined],
+        );
+        assert.deepEqual(result?.usage, [
+          { label: "Sol", usedPercent: 100, resetsAt, models: ["gpt-6"] },
+          { label: "Weekly", usedPercent: 30 },
+        ]);
+      }),
+    );
   });
 
   it.effect.each(["already advertised", "newly advertised", "still unavailable"] as const)(

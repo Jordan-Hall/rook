@@ -204,6 +204,7 @@ export function AutoSettleSettingsRows(props: {
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
+      failoverLimitedThreads?: boolean;
     },
   ) => props.write(patch);
 
@@ -245,6 +246,14 @@ export function AutoSettleSettingsRows(props: {
             value={uniformMobileSetting(displayTargets, "snoozeLimitedThreads")}
             disabled={disabledFor("snoozeLimitedThreads")}
             onValueChange={(value) => writeToAll({ snoozeLimitedThreads: value })}
+          />
+          <SettingsSwitchRow
+            icon="arrow.uturn.forward"
+            label={gt`Switch models when a usage limit is hit`}
+            subtitle={gt`Continue on your fallback model, then favorites, until the limit resets.`}
+            value={uniformMobileSetting(displayTargets, "failoverLimitedThreads")}
+            disabled={disabledFor("failoverLimitedThreads")}
+            onValueChange={(value) => writeToAll({ failoverLimitedThreads: value })}
           />
         </SettingsSection>
       ) : null}
