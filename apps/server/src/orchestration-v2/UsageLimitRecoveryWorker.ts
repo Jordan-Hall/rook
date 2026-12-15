@@ -37,6 +37,11 @@ const makeSweep = Effect.gen(function* () {
     ),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
+  if (Option.isSome(providerRegistry)) {
+    yield* forkParked(
+      Stream.runForEach(providerRegistry.value.streamChanges, () => due.invalidate),
+    );
+  }
   return Effect.fn("UsageLimitRecoveryWorker.sweep", { attributes: routineSpan })(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
@@ -46,7 +51,8 @@ const makeSweep = Effect.gen(function* () {
     const failover = preferences.failoverLimitedThreads && Option.isSome(providerRegistry);
     const candidates = yield* projections.getLimitRecoveryCandidates({
       now,
-      autoResume: preferences.autoResumeLimitedThreads || failover,
+      autoResume: preferences.autoResumeLimitedThreads,
+      failover,
       snooze: preferences.snoozeLimitedThreads,
     });
     const providers =

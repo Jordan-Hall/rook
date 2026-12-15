@@ -8249,22 +8249,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const failure = latestRootProviderFailure(run, projection.turnItems);
       const recovery = projection.thread.limitRecovery;
       const now = yield* DateTime.now;
+      const nowMs = DateTime.toEpochMillis(now);
+      const isFailover =
+        command.modelSelection !== undefined &&
+        (command.modelSelection.instanceId !== projection.thread.modelSelection.instanceId ||
+          command.modelSelection.model !== projection.thread.modelSelection.model);
+      const resetMs = failure?.resetAt ? Date.parse(failure.resetAt) : Number.NaN;
+      const failoverInvalid =
+        isFailover &&
+        ((yield* serverSettings.getSettings.pipe(Effect.orDie)).failoverLimitedThreads !== true ||
+          (Number.isFinite(resetMs) && resetMs <= nowMs) ||
+          (run != null && projection.thread.modelSelection.model !== run.modelSelection.model));
+      const autoResumeInvalid =
+        !isFailover &&
+        (!recovery?.autoResume ||
+          recovery.requestId !== command.usageLimitRecoveryRequestId ||
+          recovery.runId !== run?.id ||
+          recovery.resetAt !== failure?.resetAt ||
+          Date.parse(recovery.resetAt) > nowMs);
       if (
         run?.id !== command.usageLimitContinuationOfRunId ||
         failure?.class !== "usage_limit" ||
         threadShellFromProjection(projection).lastErrorClass !== "usage_limit" ||
-        !recovery?.autoResume ||
-        recovery.requestId !== command.usageLimitRecoveryRequestId ||
-        recovery.runId !== run.id ||
-        recovery.resetAt !== failure.resetAt ||
-        Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||
+        failoverInvalid ||
+        autoResumeInvalid ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
         projection.thread.settledOverride === "settled" ||
         projection.thread.providerInstanceId !== run.providerInstanceId ||
         projection.runtimeRequests.some((request) => request.status === "pending") ||
         (projection.thread.snoozedUntil != null &&
-          DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
+          DateTime.toEpochMillis(projection.thread.snoozedUntil) > nowMs)
       ) {
         yield* emit(
           events,
@@ -8275,14 +8290,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           occurredAt: now,
           payload: {
             ...projection.thread,
-            ...(recovery?.autoResume &&
+            ...(!isFailover &&
+            recovery?.autoResume &&
             recovery.requestId === command.usageLimitRecoveryRequestId &&
             recovery.runId === command.usageLimitContinuationOfRunId &&
             (projection.thread.providerInstanceId !== run?.providerInstanceId ||
               projection.runtimeRequests.some((request) => request.status === "pending") ||
               (projection.thread.snoozedUntil != null &&
-                DateTime.toEpochMillis(projection.thread.snoozedUntil) >
-                  DateTime.toEpochMillis(now)))
+                DateTime.toEpochMillis(projection.thread.snoozedUntil) > nowMs))
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
               : {}),
           },
