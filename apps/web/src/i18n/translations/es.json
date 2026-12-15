@@ -23576,5 +23576,10 @@
         "stopped": "Se dejó de buscar herramientas de T3"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Permite que los agentes de este proyecto vean y controlen la pantalla, el ratón y el teclado de este equipo. Si está desactivado, los agentes usan un escritorio aislado. Requiere el modo de acceso total.",
+  "e6a15454407b83e5": "Permite que los agentes vean y controlen la pantalla, el ratón y el teclado de este equipo. Si está desactivado, los agentes usan un escritorio aislado. Los proyectos pueden anularlo.",
+  "009f32061451468c": "Restablecer el control del equipo anfitrión",
+  "d17918a812b2dffc": "Control del equipo anfitrión por agentes",
+  "89ab8d294ebc7245": "computer use uso del equipo escritorio pantalla ratón teclado sandbox contenedor controlar control anfitrión host"
 }

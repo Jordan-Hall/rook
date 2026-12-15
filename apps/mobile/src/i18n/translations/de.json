@@ -1,6 +1,10 @@
 {
   "6b87d424ff11d9e3": "Bei Nutzungslimit Modell wechseln",
   "56f73f236bf32790": "Bis zum Zurücksetzen des Limits mit dem Ausweichmodell und danach mit Favoriten weiterarbeiten.",
+  "d17918a812b2dffc": "Agenten-Steuerung dieses Computers",
+  "b439dcc8ad14cee6": "Erlaubt Agenten, Bildschirm, Maus und Tastatur dieses Computers zu sehen und zu steuern. Ist dies aus, nutzen Agenten einen isolierten Desktop.",
+  "8ef75b325801f87b": "Computersteuerung",
+  "fc9a91fee528164b": "Host-Computersteuerung",
   "50b334d6f70f8d11": "Originalaudio",
   "e5b62c3f63ffccc9": "Wenn das Modell Audio unterstützt, wird die Aufnahme angehängt statt transkribiert.",
   "a412efdadf33bfca": "Dieses Modell unterstützt Audio. Du kannst Originalaudio in den Spracheinstellungen aktivieren.",

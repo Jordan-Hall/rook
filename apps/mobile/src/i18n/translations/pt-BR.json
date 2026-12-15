@@ -1,6 +1,10 @@
 {
   "6b87d424ff11d9e3": "Trocar de modelo ao atingir um limite de uso",
   "56f73f236bf32790": "Continue no modelo alternativo e depois nos favoritos até o limite ser redefinido.",
+  "d17918a812b2dffc": "Controle do computador host por agentes",
+  "b439dcc8ad14cee6": "Permite que agentes vejam e controlem a tela, o mouse e o teclado deste computador. Quando desativado, os agentes usam uma área de trabalho isolada.",
+  "8ef75b325801f87b": "uso do computador",
+  "fc9a91fee528164b": "controle do computador host",
   "50b334d6f70f8d11": "Áudio original",
   "e5b62c3f63ffccc9": "Anexe a gravação sem transcrevê-la quando o modelo aceitar áudio.",
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",

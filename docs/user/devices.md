@@ -60,3 +60,10 @@ The enrolled phones and tablets that are ready on a connected, undrained worker 
 ## Device tool updates
 
 The T3 server manages device hub and `agent-device` versions automatically on itself and SSH hosts. Check versions in **Settings → Devices → Check versions**; update the remote T3 server to receive newer device tools.
+
+## Computer use
+
+Agents can open and drive a desktop using the `computer_open`, `computer_screenshot`, `computer_act`, and `computer_close` tools.
+
+- **Sandboxed desktop (default)**: Starts a disposable Linux desktop container (with a terminal and Firefox) using Docker (or a Docker-compatible engine with the `docker` CLI) on the environment server. Nothing from the host is mounted, and closing the computer removes the container.
+- **Host desktop (opt-in)**: Off by default. Enable **Settings → Devices → Computer use → Agent host computer control** (or on mobile, **Settings → Threads → Computer use**; projects can override it) to let threads running in **Full access** mode drive the environment machine's own Linux Wayland desktop. Requires `ydotool` with a running `ydotoold` daemon, plus `grim` (wlroots) or `cosmic-screenshot` (COSMIC).

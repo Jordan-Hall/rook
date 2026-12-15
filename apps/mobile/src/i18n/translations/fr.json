@@ -1,6 +1,10 @@
 {
   "6b87d424ff11d9e3": "Changer de modèle quand une limite d’utilisation est atteinte",
   "56f73f236bf32790": "Continuer avec votre modèle de secours, puis vos favoris, jusqu’à la réinitialisation de la limite.",
+  "d17918a812b2dffc": "Contrôle de l'ordinateur hôte par les agents",
+  "b439dcc8ad14cee6": "Autorise les agents à voir et contrôler l'écran, la souris et le clavier de cet ordinateur. Désactivé, les agents utilisent un bureau isolé.",
+  "8ef75b325801f87b": "contrôle de l’ordinateur",
+  "fc9a91fee528164b": "contrôle de l'ordinateur hôte",
   "50b334d6f70f8d11": "Audio brut",
   "e5b62c3f63ffccc9": "Joignez un enregistrement sans le transcrire si le modèle accepte les fichiers audio.",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",

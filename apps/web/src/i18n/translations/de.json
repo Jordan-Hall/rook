@@ -23647,5 +23647,10 @@
         "stopped": "Durchsuchen von T3-Tools abgebrochen"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Erlaubt Agenten in diesem Projekt, Bildschirm, Maus und Tastatur dieses Computers zu sehen und zu steuern. Ist dies aus, nutzen Agenten einen isolierten Desktop. Erfordert den Vollzugriffsmodus.",
+  "e6a15454407b83e5": "Erlaubt Agenten, Bildschirm, Maus und Tastatur dieses Computers zu sehen und zu steuern. Ist dies aus, nutzen Agenten einen isolierten Desktop. Projekte können dies überschreiben.",
+  "009f32061451468c": "Host-Computersteuerung auf Standard zurücksetzen",
+  "d17918a812b2dffc": "Agenten-Steuerung dieses Computers",
+  "89ab8d294ebc7245": "computer use computernutzung desktop bildschirm maus tastatur sandbox container steuern steuerung host"
 }

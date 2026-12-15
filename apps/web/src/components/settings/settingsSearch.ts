@@ -1330,6 +1330,16 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("allow simulator emulator ios android drive tools sessions")],
   },
   {
+    id: "agent-host-computer-control",
+    title: msg("Agent host computer control"),
+    to: "/settings/devices",
+    targetId: "computer-use",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("computer use desktop screen mouse keyboard sandbox container drive control host"),
+    ],
+  },
+  {
     id: "device-hub",
     title: msg("Use devices"),
     to: "/settings/devices",

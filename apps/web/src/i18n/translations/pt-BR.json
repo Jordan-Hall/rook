@@ -23585,5 +23585,10 @@
         "stopped": "Parou de pesquisar ferramentas do T3"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Permite que agentes deste projeto vejam e controlem a tela, o mouse e o teclado deste computador. Quando desativado, os agentes usam uma área de trabalho isolada. Requer o modo de acesso total.",
+  "e6a15454407b83e5": "Permite que agentes vejam e controlem a tela, o mouse e o teclado deste computador. Quando desativado, os agentes usam uma área de trabalho isolada. Projetos podem substituir isso.",
+  "009f32061451468c": "Redefinir o controle do computador host para o padrão",
+  "d17918a812b2dffc": "Controle do computador host por agentes",
+  "89ab8d294ebc7245": "computer use uso do computador área de trabalho tela mouse teclado sandbox contêiner controlar controle host"
 }

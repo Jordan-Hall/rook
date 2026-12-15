@@ -1,6 +1,10 @@
 {
   "6b87d424ff11d9e3": "Zmieniaj model po osiągnięciu limitu użycia",
   "56f73f236bf32790": "Kontynuuj na modelu zapasowym, a potem na ulubionych, do resetu limitu.",
+  "d17918a812b2dffc": "Sterowanie komputerem hosta przez agentów",
+  "b439dcc8ad14cee6": "Pozwala agentom widzieć i sterować ekranem, myszą i klawiaturą tego komputera. Gdy jest wyłączone, agenci używają izolowanego pulpitu.",
+  "8ef75b325801f87b": "sterowanie komputerem",
+  "fc9a91fee528164b": "sterowanie komputerem hosta",
   "50b334d6f70f8d11": "Oryginalne audio",
   "e5b62c3f63ffccc9": "Jeśli model obsługuje dźwięk, załącz nagranie zamiast je transkrybować.",
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",

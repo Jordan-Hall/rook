@@ -25265,5 +25265,10 @@
         "stopped": "Zatrzymano przeszukiwanie narzędzi T3"
       }
     ]
-  ]
+  ],
+  "e1df58a9174571cd": "Pozwala agentom w tym projekcie widzieć i sterować ekranem, myszą i klawiaturą tego komputera. Gdy jest wyłączone, agenci używają izolowanego pulpitu. Wymaga trybu pełnego dostępu.",
+  "e6a15454407b83e5": "Pozwala agentom widzieć i sterować ekranem, myszą i klawiaturą tego komputera. Gdy jest wyłączone, agenci używają izolowanego pulpitu. Projekty mogą to nadpisać.",
+  "009f32061451468c": "Przywróć domyślne sterowanie komputerem hosta",
+  "d17918a812b2dffc": "Sterowanie komputerem hosta przez agentów",
+  "89ab8d294ebc7245": "computer use używanie komputera pulpit ekran mysz klawiatura sandbox kontener sterowanie kontrola host"
 }

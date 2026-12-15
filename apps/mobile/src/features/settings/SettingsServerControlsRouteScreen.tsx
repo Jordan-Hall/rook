@@ -61,6 +61,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "enableAgentHostComputerControl",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -148,6 +149,7 @@ const AUTO_SETTLE_SETTING_KEYS: ReadonlySet<string> = new Set([
   "autoResumeLimitedThreads",
   "snoozeLimitedThreads",
   "failoverLimitedThreads",
+  "enableAgentHostComputerControl",
 ]);
 
 function planServerSettingsWrites(
@@ -406,6 +408,19 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     value={uniform("enableAgentBrowserAccess")}
                     disabled={disabledFor("enableAgentBrowserAccess")}
                     onValueChange={(value) => write({ enableAgentBrowserAccess: value })}
+                  />
+                </SettingsSection>
+                <SettingsSection title={gt`Computer use`}>
+                  <SettingsSwitchRow
+                    icon="desktopcomputer"
+                    label={gt`Agent host computer control`}
+                    subtitle={managedSubtitle(
+                      "enableAgentHostComputerControl",
+                      gt`Allow agents to see and control this computer's screen, mouse and keyboard. Agents use a sandboxed desktop when this is off.`,
+                    )}
+                    value={uniform("enableAgentHostComputerControl")}
+                    disabled={disabledFor("enableAgentHostComputerControl")}
+                    onValueChange={(value) => write({ enableAgentHostComputerControl: value })}
                   />
                 </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
