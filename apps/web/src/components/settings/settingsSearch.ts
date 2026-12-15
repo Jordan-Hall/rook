@@ -547,6 +547,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "failover-limited-threads",
+    title: msg("Switch models when a usage limit is hit"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota rate limit fallback favorite model failover switch")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

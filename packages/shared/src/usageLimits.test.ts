@@ -20,6 +20,7 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  pickUsageLimitFailover,
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
@@ -179,6 +180,60 @@ describe("new thread model fallback", () => {
       ).toEqual(usesFallback ? fallback : defaultSelection);
     },
   );
+});
+
+describe("usage limit failover", () => {
+  const limited = {
+    usageLimits: {
+      checkedAt: "2026-09-03T11:00:00.000Z",
+      windows: [{ ...window, usedPercent: 100 }],
+    },
+  };
+  const selectionOn = (instance: string, model: string) => ({
+    instanceId: ProviderInstanceId.make(instance),
+    model,
+  });
+  const current = selectionOn("codex", "gpt-6.1-sol");
+  const fallback = selectionOn("claudeAgent", "claude-fable-5-1");
+  const firstFavorite = selectionOn("codex-work", "gpt-6.1-sol");
+  const secondFavorite = selectionOn("opencode", "opencode/big-pickle");
+
+  it.each([
+    ["the fallback model first", {}, fallback],
+    ["favorites in order once the fallback is limited", { claudeAgent: limited }, firstFavorite],
+    ["past a limited favorite", { claudeAgent: limited, "codex-work": limited }, secondFavorite],
+    [
+      "past a disabled favorite",
+      { claudeAgent: limited, "codex-work": { enabled: false } },
+      secondFavorite,
+    ],
+    [
+      "past a signed-out favorite",
+      { claudeAgent: limited, "codex-work": { auth: { status: "unauthenticated" as const } } },
+      secondFavorite,
+    ],
+    [
+      "nothing when every model is limited",
+      { claudeAgent: limited, "codex-work": limited, opencode: limited },
+      null,
+    ],
+  ] as const)("picks %s", (_name, overrides, expected) => {
+    const byInstance: Record<string, Partial<ServerProvider>> = { codex: limited, ...overrides };
+    expect(
+      pickUsageLimitFailover({
+        current,
+        fallbackSelection: fallback,
+        favorites: [current, firstFavorite, secondFavorite].map((selection) => ({
+          provider: selection.instanceId,
+          model: selection.model,
+        })),
+        providers: ["codex", "claudeAgent", "codex-work", "opencode"].map((instance) =>
+          provider({ instanceId: ProviderInstanceId.make(instance), ...byInstance[instance] }),
+        ),
+        now,
+      }),
+    ).toEqual(expected);
+  });
 });
 
 describe("pace", () => {

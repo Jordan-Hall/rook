@@ -1,4 +1,6 @@
 {
+  "6b87d424ff11d9e3": "Changer de modèle quand une limite d’utilisation est atteinte",
+  "56f73f236bf32790": "Continuer avec votre modèle de secours, puis vos favoris, jusqu’à la réinitialisation de la limite.",
   "50b334d6f70f8d11": "Audio brut",
   "e5b62c3f63ffccc9": "Joignez un enregistrement sans le transcrire si le modèle accepte les fichiers audio.",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",

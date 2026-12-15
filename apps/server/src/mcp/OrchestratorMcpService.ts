@@ -78,6 +78,7 @@ import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2Pe
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import {
@@ -443,6 +444,34 @@ function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, reques
 }
 
 /** Option ids and allowed values are all a delegating agent needs; labels are UI copy. */
+/** Tells agents which models are blocked by a usage limit, so they can pick one that still has usage. */
+function usageLimitedField(provider: ServerProvider, nowMs: number, model: string) {
+  const window = exhaustedUsageWindow(provider, nowMs, model);
+  return window === undefined
+    ? {}
+    : {
+        usageLimited: {
+          window: window.label,
+          ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
+        },
+      };
+}
+
+function usageField(provider: ServerProvider) {
+  const windows = provider.usageLimits?.windows ?? [];
+  if (windows.length === 0) return {};
+  return {
+    usage: [...windows]
+      .sort((a, b) => b.usedPercent - a.usedPercent)
+      .map((window) => ({
+        label: window.label,
+        usedPercent: Math.round(window.usedPercent),
+        ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
+        ...(window.modelIds === undefined ? {} : { models: [...window.modelIds] }),
+      })),
+  };
+}
+
 function capabilityModelOption(descriptor: ProviderOptionDescriptor): OrchestratorMcpModelOption {
   const defaultValue = getProviderOptionCurrentValue(descriptor);
   return {
@@ -3185,6 +3214,7 @@ const make = Effect.gen(function* () {
         cwd,
       );
       const inherited = parent?.thread.modelSelection;
+      const nowMs = yield* Clock.currentTimeMillis;
       const searchTerms =
         input.search?.normalize("NFD").toLowerCase().split(/\s+/).filter(Boolean) ?? [];
       return {
@@ -3235,8 +3265,10 @@ const make = Effect.gen(function* () {
                   : { label: model.name }),
                 ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
                 ...(isFavorite(model) ? { favorite: true as const } : {}),
+                ...usageLimitedField(provider, nowMs, model.slug),
               };
             }),
+            ...usageField(provider),
             ...(omitted === 0 ? {} : { omittedModels: omitted }),
             ...(provider.supportedRuntimeModes === undefined ||
             provider.supportedRuntimeModes.length === 0

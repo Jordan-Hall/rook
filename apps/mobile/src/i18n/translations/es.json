@@ -1,4 +1,6 @@
 {
+  "6b87d424ff11d9e3": "Cambiar de modelo al alcanzar un límite de uso",
+  "56f73f236bf32790": "Continúa con tu modelo de respaldo y luego con tus favoritos hasta que se restablezca el límite.",
   "50b334d6f70f8d11": "Audio original",
   "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",

@@ -1,4 +1,13 @@
-import { CommandId, MessageId, type OrchestrationV2Command } from "@t3tools/contracts";
+import {
+  CommandId,
+  MessageId,
+  type ModelSelection,
+  type OrchestrationV2Command,
+  type ServerProvider,
+  type ServerSettings,
+} from "@t3tools/contracts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { pickUsageLimitFailover } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -66,4 +75,69 @@ export function limitRecoveryCommand(
     createdBy: "agent",
     creationSource: "server",
   };
+}
+
+/** Continues a freshly limited thread on `selection`, a model that still has usage. */
+function limitFailoverCommand(
+  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
+  selection: ModelSelection,
+  nowMs: number,
+): OrchestrationV2Command | null {
+  if (
+    thread.status !== "failed" ||
+    thread.lastErrorClass !== "usage_limit" ||
+    !thread.latestRunId ||
+    thread.archivedAt !== null ||
+    thread.settledOverride === "settled" ||
+    thread.pendingRuntimeRequest !== null ||
+    (thread.snoozedUntil != null && DateTime.toEpochMillis(thread.snoozedUntil) > nowMs)
+  )
+    return null;
+  // Past the reset the limited model works again; normal recovery resumes it there.
+  const resetMs = thread.usageLimitResetAt ? Date.parse(thread.usageLimitResetAt) : Number.NaN;
+  if (Number.isFinite(resetMs) && resetMs <= nowMs) return null;
+  const identity = `${thread.id}:${thread.latestRunId}`;
+  return {
+    type: "message.dispatch",
+    commandId: CommandId.make(`limit-failover:${identity}`),
+    messageId: MessageId.make(`limit-failover:${identity}`),
+    threadId: thread.id,
+    usageLimitContinuationOfRunId: thread.latestRunId,
+    modelSelection: selection,
+    text: `The previous model hit its usage limit, so this thread switched to ${selection.model}. Continue where you left off.`,
+    attachments: [],
+    dispatchMode: { type: "start_immediately" },
+    createdBy: "agent",
+    creationSource: "server",
+  };
+}
+
+/** With failover on, a limited thread moves to a model with usage left; otherwise, or with none free, it waits for the reset. */
+export function limitedThreadCommand(
+  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
+  settings: ServerSettings,
+  providers: readonly ServerProvider[],
+  nowMs: number,
+): OrchestrationV2Command | null {
+  const selection = settings.failoverLimitedThreads
+    ? pickUsageLimitFailover({
+        current: thread.modelSelection,
+        fallbackSelection: resolveProjectSettings(settings, thread.projectId).settings
+          .fallbackModelSelection,
+        favorites: settings.favorites ?? [],
+        providers,
+        now: nowMs,
+        settings,
+        projectId: thread.projectId,
+      })
+    : null;
+  return (
+    (selection === null ? null : limitFailoverCommand(thread, selection, nowMs)) ??
+    limitRecoveryCommand(
+      thread,
+      settings.autoResumeLimitedThreads,
+      nowMs,
+      settings.snoozeLimitedThreads,
+    )
+  );
 }

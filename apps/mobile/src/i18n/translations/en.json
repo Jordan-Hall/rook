@@ -1,4 +1,6 @@
 {
+  "6b87d424ff11d9e3": "Switch models when a usage limit is hit",
+  "56f73f236bf32790": "Continue on your fallback model, then favorites, until the limit resets.",
   "50b334d6f70f8d11": "Raw audio",
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",

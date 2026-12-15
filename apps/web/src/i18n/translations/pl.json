@@ -1,4 +1,7 @@
 {
+  "6b87d424ff11d9e3": "Zmieniaj model po osiągnięciu limitu użycia",
+  "56f73f236bf32790": "Kontynuuj na modelu zapasowym, a potem na ulubionych, do resetu limitu.",
+  "5f1a763d92478006": "użycie limit limit zapytań zapasowy ulubiony model przełącz zmień",
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
   "86e2b95d33827ca8": "Ustawienia głosu",
   "fb3692e31c480e22": "Nagraj dźwięk",

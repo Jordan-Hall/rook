@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   MessageId,
   ProjectId,
@@ -27,9 +28,11 @@ import * as OrchestratorMcpService from "../mcp/OrchestratorMcpService.ts";
 import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -40,11 +43,12 @@ import {
   makeRun,
   makeThread,
   runEvent,
+  TEST_MODEL_SELECTION,
   threadCreatedEvent,
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { limitedThreadCommand, limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
 it.effect("idle sweeps skip SQL until the next wake time or a relevant event", () =>
   Effect.gen(function* () {
@@ -188,6 +192,8 @@ const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
     pendingRuntimeRequest: null,
     limitRecovery: null,
     snoozedUntil: null,
+    modelSelection: TEST_MODEL_SELECTION,
+    projectId: ProjectId.make("project:limited"),
   };
   return candidate;
 };
@@ -406,3 +412,244 @@ describe("limitRecoveryCommand arming", () => {
       }),
   );
 });
+
+describe("limitedThreadCommand failover", () => {
+  const fallback = {
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-fable-5-1",
+  };
+  const fallbackProvider = {
+    instanceId: fallback.instanceId,
+    driver: ProviderDriverKind.make("claudeAgent"),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-10-19T11:00:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+  } as const;
+
+  it.each([
+    ["switches to the fallback model", true, [fallbackProvider], "message.dispatch"],
+    ["waits for the reset when no model is free", true, [], "thread.metadata.update"],
+    ["waits for the reset with failover off", false, [fallbackProvider], "thread.metadata.update"],
+  ] as const)("%s", (_name, failoverLimitedThreads, providers, expected) => {
+    const command = limitedThreadCommand(
+      failedThread(HOUR_MS, -HOUR_MS),
+      {
+        ...DEFAULT_SERVER_SETTINGS,
+        autoResumeLimitedThreads: true,
+        failoverLimitedThreads,
+        fallbackModelSelection: fallback,
+      },
+      providers,
+      nowMs,
+    );
+    assert.equal(command?.type, expected);
+    if (command?.type === "message.dispatch") assert.deepEqual(command.modelSelection, fallback);
+  });
+});
+
+it.effect(
+  "dispatches failover through Orchestrator for armed and resetAt-less usage-limited threads",
+  () =>
+    Effect.gen(function* () {
+      const startMs = Date.parse("2026-07-01T09:00:00.000Z");
+      yield* TestClock.setTime(startMs);
+      const startAt = DateTime.makeUnsafe(startMs);
+      const resetAt = DateTime.formatIso(DateTime.makeUnsafe(startMs + HOUR_MS));
+      const fallback = {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-fable-5-1",
+      };
+      const fallbackProvider = {
+        instanceId: fallback.instanceId,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        enabled: true,
+        installed: true,
+        version: null,
+        status: "ready" as const,
+        auth: { status: "authenticated" as const },
+        checkedAt: DateTime.formatIso(startAt),
+        models: [],
+        slashCommands: [],
+        skills: [],
+      };
+      const settings = {
+        autoResumeLimitedThreads: true,
+        failoverLimitedThreads: true,
+        fallbackModelSelection: fallback,
+        snoozeLimitedThreads: false,
+      };
+
+      const stubAdapter = (instanceId: ProviderInstanceId, driver: ProviderDriverKind) =>
+        ({
+          instanceId,
+          driver,
+          getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+          planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+          openSession: () => Effect.die("No provider process needed for failover dispatch test"),
+        }) as ProviderAdapter.ProviderAdapter["Service"];
+      const databaseLayer = SqlitePersistence.layerMemory;
+      const baseRuntime = ProviderReplayHarness.layerWithRegistry(
+        { name: "usage-limit-failover-e2e" },
+        ProviderAdapterRegistry.layerFromAdapters([
+          stubAdapter(TEST_MODEL_SELECTION.instanceId, ProviderDriverKind.make("codex")),
+          stubAdapter(fallback.instanceId, ProviderDriverKind.make("claudeAgent")),
+        ]),
+        { databaseLayer, runEffectWorker: false, settings },
+      );
+      const providerRegistryLayer = Layer.succeed(
+        ProviderRegistry.ProviderRegistry,
+        ProviderRegistry.ProviderRegistry.of({
+          getProviders: Effect.succeed([fallbackProvider]),
+          refresh: Effect.fn("test.refresh")(() => Effect.succeed([fallbackProvider])),
+          refreshInstance: Effect.fn("test.refreshInstance")(() =>
+            Effect.succeed([fallbackProvider]),
+          ),
+          reloadSecretsAndRefresh: Effect.fn("test.reloadSecretsAndRefresh")(() =>
+            Effect.succeed([fallbackProvider]),
+          ),
+          rebuildMissingAndRefresh: Effect.succeed([fallbackProvider]),
+          applySecretAndRefresh: Effect.fn("test.applySecretAndRefresh")(() =>
+            Effect.succeed([fallbackProvider]),
+          ),
+          prepareUpdate: Effect.fn("test.prepareUpdate")(() => Effect.void),
+          refreshAfterUpdate: Effect.fn("test.refreshAfterUpdate")(() =>
+            Effect.succeed([fallbackProvider]),
+          ),
+          refreshWorkspaceSnapshot: Effect.fn("test.refreshWorkspaceSnapshot")(() =>
+            Effect.succeed([fallbackProvider]),
+          ),
+          runtimeModeLimits: Effect.fn("test.runtimeModeLimits")(() => Effect.succeed([])),
+          invalidateModelCaches: Effect.fn("test.invalidateModelCaches")(() => Effect.void),
+          refreshModelCatalog: Effect.void,
+          refreshUsageLimits: Effect.fn("test.refreshUsageLimits")(() => Effect.void),
+          getProviderMaintenanceCapabilitiesForInstance: Effect.fn("test.maint")(() =>
+            Effect.die("unused"),
+          ),
+          setProviderMaintenanceActionState: Effect.fn("test.maintState")(() => Effect.succeed([])),
+          streamChanges: Stream.empty,
+        }),
+      );
+      const workerDeps = Layer.mergeAll(
+        baseRuntime,
+        providerRegistryLayer,
+        Scheduler.layer,
+        ServerSettings.layerTest(settings),
+      );
+
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+
+        // 1) Already armed waiting for a future resetAt.
+        const armedThreadId = ThreadId.make("thread:failover-armed");
+        const armedRunId = RunId.make("run:failover-armed");
+        const armedRun = makeRun(armedThreadId, armedRunId, startAt, {
+          status: "failed",
+          completedAt: startAt,
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent(
+              "event:failover-armed:thread",
+              makeThread(armedThreadId, startAt, {
+                limitRecovery: { runId: armedRunId, resetAt, autoResume: true },
+              }),
+              startAt,
+            ),
+            runEvent("event:failover-armed:run", "run.created", armedRun, startAt),
+            turnItemUpdatedEvent(
+              "event:failover-armed:err",
+              {
+                id: TurnItemId.make("item:failover-armed:err"),
+                threadId: armedThreadId,
+                runId: armedRunId,
+                nodeId: armedRun.rootNodeId,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                status: "failed",
+                title: null,
+                startedAt: startAt,
+                completedAt: startAt,
+                updatedAt: startAt,
+                type: "error",
+                failure: {
+                  class: "usage_limit",
+                  message: "Rate limit hit",
+                  code: "usageLimitExceeded",
+                  retryable: null,
+                  resetAt,
+                },
+              },
+              startAt,
+            ),
+          ],
+        });
+
+        // 2) Fresh usage-limit failure without a resetAt timestamp.
+        const noResetThreadId = ThreadId.make("thread:failover-no-reset");
+        const noResetRunId = RunId.make("run:failover-no-reset");
+        const noResetRun = makeRun(noResetThreadId, noResetRunId, startAt, {
+          status: "failed",
+          completedAt: startAt,
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent(
+              "event:failover-no-reset:thread",
+              makeThread(noResetThreadId, startAt),
+              startAt,
+            ),
+            runEvent("event:failover-no-reset:run", "run.created", noResetRun, startAt),
+            turnItemUpdatedEvent(
+              "event:failover-no-reset:err",
+              {
+                id: TurnItemId.make("item:failover-no-reset:err"),
+                threadId: noResetThreadId,
+                runId: noResetRunId,
+                nodeId: noResetRun.rootNodeId,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                status: "failed",
+                title: null,
+                startedAt: startAt,
+                completedAt: startAt,
+                updatedAt: startAt,
+                type: "error",
+                failure: {
+                  class: "usage_limit",
+                  message: "Quota exhausted",
+                  code: "usageLimitExceeded",
+                  retryable: null,
+                  resetAt: null,
+                },
+              },
+              startAt,
+            ),
+          ],
+        });
+
+        yield* Layer.build(UsageLimitRecoveryWorker.layer);
+        yield* TestClock.adjust("5 seconds");
+
+        for (const threadId of [armedThreadId, noResetThreadId]) {
+          const projection = yield* orchestrator.getThreadProjection(threadId);
+          assert.deepEqual(projection.thread.modelSelection, fallback);
+          assert.equal(projection.runs.length, 2);
+          assert.deepEqual(projection.runs[1]?.modelSelection, fallback);
+          assert.equal(projection.runs[1]?.usageLimitContinuationOfRunId, projection.runs[0]?.id);
+        }
+      }).pipe(Effect.provide(workerDeps));
+    }),
+);
