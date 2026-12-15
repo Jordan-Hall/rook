@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   MessageId,
+  ProjectId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -24,6 +25,7 @@ import {
   makeRun,
   makeThread,
   runEvent,
+  TEST_MODEL_SELECTION,
   threadCreatedEvent,
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
@@ -172,6 +174,8 @@ const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
     pendingRuntimeRequest: null,
     limitRecovery: null,
     snoozedUntil: null,
+    modelSelection: TEST_MODEL_SELECTION,
+    projectId: ProjectId.make("project:limited"),
   };
   return candidate;
 };
