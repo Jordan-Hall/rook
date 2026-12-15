@@ -4,6 +4,11 @@ import {
   type ServerNpmRelease,
 } from "@t3tools/contracts";
 import { npmReleaseDatabaseMigration } from "@t3tools/shared/cliRelease";
+import {
+  BUILD_DISTRIBUTION,
+  isUpstreamDistribution,
+  type Distribution,
+} from "@t3tools/shared/distribution";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -16,6 +21,7 @@ import * as Semaphore from "effect/Semaphore";
 import { HttpClient } from "effect/http";
 
 import * as ProcessRunner from "../processRunner.ts";
+import { lookupGitHubRelease } from "./githubReleaseLookup.ts";
 
 const Version = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/));
 const Manifest = Schema.Struct({ version: Version, t3code: Schema.optionalKey(Schema.Unknown) });
@@ -55,7 +61,9 @@ function toRelease(spec: string, json: string) {
   });
 }
 
-export const make = Effect.fn("NpmRelease.make")(function* () {
+export const make = Effect.fn("NpmRelease.make")(function* (
+  distribution: Distribution = BUILD_DISTRIBUTION,
+) {
   const runner = yield* ProcessRunner.ProcessRunner;
   const http = yield* HttpClient.HttpClient;
   const lookupPublic = Effect.fn("NpmRelease.lookupPublic")(function* (spec: string) {
@@ -79,6 +87,11 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
     capacity: 32,
     timeToLive: Duration.minutes(1),
     lookup: Effect.fn("NpmRelease.lookup")(function* (spec: string) {
+      if (!isUpstreamDistribution(distribution)) {
+        return yield* lookupGitHubRelease(spec, distribution).pipe(
+          Effect.provideService(HttpClient.HttpClient, http),
+        );
+      }
       // Without npm there is no configured registry to honor, so use the public one.
       const npmPath = yield* resolveCommandPath("npm");
       if (npmPath === null) return yield* lookupPublic(spec);

@@ -53,8 +53,8 @@ jobs:
   # without it and checks the variable itself.
   resolve_commit:
     name: Resolve release commit
-    if: github.repository == 'pingdotgg/t3code' && (github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true')
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    if: github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true'
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       ref: ${{ steps.resolve.outputs.ref }}
@@ -71,6 +71,7 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           DISPATCH_CHANNEL: ${{ inputs.channel }}
+          DISPATCH_VERSION: ${{ inputs.version }}
         with:
           # Every call here is a read; retry GitHub's transient 5xx and dropped connections.
           retries: 3
@@ -83,6 +84,7 @@ jobs:
             } = require('./.github/scripts/check-nightly-release.cjs');
 
             const dispatchChannel = process.env.DISPATCH_CHANNEL || 'preview';
+            const dispatchVersion = (process.env.DISPATCH_VERSION || '').trim();
             const releaseChannel = context.eventName === 'schedule'
               ? 'nightly'
               : context.eventName === 'workflow_dispatch'
@@ -95,11 +97,16 @@ jobs:
               core.setOutput('has_changes', await shouldReleaseNightly({ github, context, core }));
               core.setOutput('ref', context.sha);
             } else if (context.eventName === 'workflow_dispatch' && dispatchChannel === 'stable') {
-              const { tag, sha, version } = await resolveLatestNightlyCommit({ github, context, core });
-              await assertCommitOnDefaultBranch({ github, context, sha });
-              core.notice(`Stable release builds ${sha}, the commit shipped by ${tag}.`);
-              core.setOutput('ref', sha);
-              core.setOutput('nightly_version', version);
+              if (process.env.GITHUB_REPOSITORY !== 'pingdotgg/t3code' && dispatchVersion !== '') {
+                core.notice(`Fork stable release builds ${context.sha} for version ${dispatchVersion}.`);
+                core.setOutput('ref', context.sha);
+              } else {
+                const { tag, sha, version } = await resolveLatestNightlyCommit({ github, context, core });
+                await assertCommitOnDefaultBranch({ github, context, sha });
+                core.notice(`Stable release builds ${sha}, the commit shipped by ${tag}.`);
+                core.setOutput('ref', sha);
+                core.setOutput('nightly_version', version);
+              }
             } else {
               core.setOutput('ref', context.sha);
             }
@@ -110,8 +117,8 @@ jobs:
     if: |
       needs.resolve_commit.result == 'success' &&
       (github.event_name != 'schedule' || needs.resolve_commit.outputs.has_changes == 'true')
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 10
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 10 || 20 }}
     outputs:
       release_channel: ${{ steps.release_meta.outputs.release_channel }}
       version: ${{ steps.release_meta.outputs.version }}
@@ -145,6 +152,7 @@ jobs:
         name: Resolve release version
         shell: bash
         env:
+          T3CODE_DISTRIBUTION: ${{ github.repository == 'pingdotgg/t3code' && '' || 'rook' }}
           DISPATCH_CHANNEL: ${{ github.event.inputs.channel }}
           DISPATCH_VERSION: ${{ github.event.inputs.version }}
           NIGHTLY_VERSION: ${{ needs.resolve_commit.outputs.nightly_version }}
@@ -201,10 +209,14 @@ jobs:
               exit 1
             fi
 
+            product_name="T3 Code"
+            if [[ "${T3CODE_DISTRIBUTION:-}" == "rook" ]]; then
+              product_name="Rook"
+            fi
             echo "release_channel=stable" >> "$GITHUB_OUTPUT"
             echo "version=$version" >> "$GITHUB_OUTPUT"
             echo "tag=v$version" >> "$GITHUB_OUTPUT"
-            echo "name=T3 Code v$version" >> "$GITHUB_OUTPUT"
+            echo "name=${product_name} v$version" >> "$GITHUB_OUTPUT"
             echo "cli_dist_tag=latest" >> "$GITHUB_OUTPUT"
             if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
@@ -246,8 +258,8 @@ jobs:
     name: Release quality checks
     needs: [preflight]
     if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 10
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 10 || 25 }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -275,8 +287,8 @@ jobs:
     name: Release tests
     needs: [preflight]
     if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 10
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 10 || 25 }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -311,8 +323,8 @@ jobs:
     name: Release web tests ${{ matrix.shard }}
     needs: [preflight]
     if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 10
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 10 || 25 }}
     strategy:
       fail-fast: false
       matrix:
@@ -370,8 +382,8 @@ jobs:
     name: Release server tests ${{ matrix.shard }}
     needs: [preflight]
     if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 10
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 10 || 25 }}
     strategy:
       fail-fast: false
       matrix:
@@ -427,6 +439,7 @@ jobs:
     # runs alongside preflight instead of after it. The condition mirrors preflight's.
     needs: [resolve_commit]
     if: |
+      github.repository == 'pingdotgg/t3code' &&
       needs.resolve_commit.result == 'success' &&
       (github.event_name != 'schedule' || needs.resolve_commit.outputs.has_changes == 'true')
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -550,12 +563,13 @@ jobs:
     # Same gating as relay_public_config: only the release commit is needed, so
     # this runs alongside preflight. See the condition comment there.
     needs: [preflight, relay_public_config]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' }}
-    runs-on: blacksmith-32vcpu-ubuntu-2404
-    timeout-minutes: 30
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') }}
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-32vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 30 || 45 }}
     outputs:
       npm_launcher_artifact_id: ${{ steps.npm_launcher.outputs.artifact-id }}
     env:
+      T3CODE_DISTRIBUTION: ${{ github.repository == 'pingdotgg/t3code' && '' || 'rook' }}
       T3CODE_CLERK_PUBLISHABLE_KEY: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       T3CODE_CLERK_JWT_TEMPLATE: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
@@ -587,12 +601,14 @@ jobs:
           pnpm_config_cache_dir: ${{ runner.temp }}/pnpm-metadata
 
       - name: Download relay client tracing config
+        if: github.repository == 'pingdotgg/t3code'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: relay-client-tracing-config
           path: ${{ runner.temp }}/relay-client-tracing
 
       - name: Load relay client tracing config
+        if: github.repository == 'pingdotgg/t3code'
         shell: bash
         run: |
           config_path="$RUNNER_TEMP/relay-client-tracing/relay-client-tracing.env"
@@ -678,19 +694,20 @@ jobs:
   desktop_mac_arm64:
     name: Desktop macOS arm64
     needs: [preflight, relay_public_config, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.build_bundle.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.build_bundle.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
       release_channel: ${{ needs.preflight.outputs.release_channel }}
+      relay_client_tracing: ${{ github.repository == 'pingdotgg/t3code' }}
       clerk_publishable_key: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.relay_public_config.outputs.relay_url }}
       label: macOS arm64
-      runner: blacksmith-12vcpu-macos-26
+      runner: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-12vcpu-macos-26' || 'macos-latest' }}
       platform: mac
       target: dmg
       arch: arm64
@@ -704,19 +721,20 @@ jobs:
   desktop_mac_x64:
     name: Desktop macOS x64
     needs: [preflight, relay_public_config, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.build_bundle.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.build_bundle.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
       release_channel: ${{ needs.preflight.outputs.release_channel }}
+      relay_client_tracing: ${{ github.repository == 'pingdotgg/t3code' }}
       clerk_publishable_key: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.relay_public_config.outputs.relay_url }}
       label: macOS x64
-      runner: blacksmith-12vcpu-macos-26
+      runner: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-12vcpu-macos-26' || 'macos-latest' }}
       platform: mac
       target: dmg
       arch: x64
@@ -730,19 +748,20 @@ jobs:
   desktop_linux_x64:
     name: Desktop Linux x64
     needs: [preflight, relay_public_config, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.build_bundle.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.build_bundle.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
       release_channel: ${{ needs.preflight.outputs.release_channel }}
+      relay_client_tracing: ${{ github.repository == 'pingdotgg/t3code' }}
       clerk_publishable_key: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.relay_public_config.outputs.relay_url }}
       label: Linux x64
-      runner: blacksmith-32vcpu-ubuntu-2404
+      runner: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-32vcpu-ubuntu-2404' || 'ubuntu-latest' }}
       platform: linux
       target: AppImage
       arch: x64
@@ -756,19 +775,20 @@ jobs:
   desktop_linux_arm64:
     name: Desktop Linux arm64
     needs: [preflight, relay_public_config, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.build_bundle.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.build_bundle.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
       release_channel: ${{ needs.preflight.outputs.release_channel }}
+      relay_client_tracing: ${{ github.repository == 'pingdotgg/t3code' }}
       clerk_publishable_key: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.relay_public_config.outputs.relay_url }}
       label: Linux arm64
-      runner: blacksmith-16vcpu-ubuntu-2404-arm
+      runner: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-16vcpu-ubuntu-2404-arm' || 'ubuntu-24.04-arm' }}
       platform: linux
       target: AppImage
       arch: arm64
@@ -784,20 +804,21 @@ jobs:
   desktop_win_x64:
     name: Desktop Windows x64
     needs: [preflight, relay_public_config, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.build_bundle.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.build_bundle.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
       release_channel: ${{ needs.preflight.outputs.release_channel }}
+      relay_client_tracing: ${{ github.repository == 'pingdotgg/t3code' }}
       clerk_publishable_key: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.relay_public_config.outputs.relay_url }}
       label: Windows x64
-      runner: blacksmith-16vcpu-ubuntu-2404
-      verify_runner: windows-2025
+      runner: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-16vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+      verify_runner: ${{ github.repository == 'pingdotgg/t3code' && 'windows-2025' || 'windows-latest' }}
       platform: win
       target: nsis
       arch: x64
@@ -808,19 +829,20 @@ jobs:
   desktop_win_arm64:
     name: Desktop Windows arm64
     needs: [preflight, relay_public_config, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.build_bundle.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.build_bundle.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
       version: ${{ needs.preflight.outputs.version }}
       ref: ${{ needs.preflight.outputs.ref }}
       release_channel: ${{ needs.preflight.outputs.release_channel }}
+      relay_client_tracing: ${{ github.repository == 'pingdotgg/t3code' }}
       clerk_publishable_key: ${{ needs.relay_public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.relay_public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.relay_public_config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.relay_public_config.outputs.relay_url }}
       label: Windows arm64
-      runner: blacksmith-16vcpu-ubuntu-2404
+      runner: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-16vcpu-ubuntu-2404' || 'ubuntu-latest' }}
       verify_runner: windows-11-arm
       platform: win
       target: nsis
@@ -846,8 +868,8 @@ jobs:
         desktop_win_x64,
         desktop_win_arm64,
       ]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.quality.result == 'success' && needs.test.result == 'success' && needs.test_web.result == 'success' && needs.test_server.result == 'success' && needs.desktop_mac_arm64.result == 'success' && needs.desktop_mac_x64.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_linux_arm64.result == 'success' && needs.desktop_win_x64.result == 'success' && needs.desktop_win_arm64.result == 'success' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && (needs.relay_public_config.result == 'success' || needs.relay_public_config.result == 'skipped') && needs.quality.result == 'success' && needs.test.result == 'success' && needs.test_web.result == 'success' && needs.test_server.result == 'success' && needs.desktop_mac_arm64.result == 'success' && needs.desktop_mac_x64.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_linux_arm64.result == 'success' && needs.desktop_win_x64.result == 'success' && needs.desktop_win_arm64.result == 'success' }}
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: write
@@ -887,7 +909,7 @@ jobs:
       # `exec` lets the runner's stop signals reach node directly.
       - id: android_apk
         name: Download nightly Android APK
-        if: needs.preflight.outputs.release_channel == 'nightly'
+        if: github.repository == 'pingdotgg/t3code' && needs.preflight.outputs.release_channel == 'nightly'
         background: true
         continue-on-error: true
         timeout-minutes: 5
@@ -932,6 +954,7 @@ jobs:
 
       # Always runs, even after a failed step, and keeps that failure.
       - name: Wait for nightly Android APK
+        if: github.repository == 'pingdotgg/t3code' && needs.preflight.outputs.release_channel == 'nightly'
         wait: android_apk
 
       # The desktop build omits the publish config for preview versions, so
@@ -991,7 +1014,7 @@ jobs:
       # A short model summary over GitHub's full list. Without a notes file, the
       # release falls back to GitHub's generated notes.
       - name: Write release notes
-        if: needs.preflight.outputs.release_channel != 'preview' && needs.preflight.outputs.previous_tag != ''
+        if: github.repository == 'pingdotgg/t3code' && needs.preflight.outputs.release_channel != 'preview' && needs.preflight.outputs.previous_tag != ''
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -1009,6 +1032,34 @@ jobs:
             cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Write fork release notes
+        if: github.repository != 'pingdotgg/t3code' && needs.preflight.outputs.release_channel != 'preview'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_REF: ${{ needs.preflight.outputs.ref }}
+          PREVIOUS_TAG: ${{ needs.preflight.outputs.previous_tag }}
+        run: |
+          set -euo pipefail
+          {
+            echo "> **Rook** — Unofficial fork of T3 Code; not affiliated with T3 Tools, Inc."
+            echo ">"
+            echo "> **macOS note:** Fork macOS builds are unsigned and unnotarized and cannot auto-update; download newer releases manually from [GitHub Releases](https://github.com/${GH_REPO}/releases)."
+            echo ""
+          } > release-notes.md
+
+          args=(-f "tag_name=${RELEASE_TAG}" -f "target_commitish=${RELEASE_REF}")
+          if [[ -n "${PREVIOUS_TAG:-}" ]]; then
+            args+=(-f "previous_tag_name=${PREVIOUS_TAG}")
+          fi
+          if generated="$(gh api "repos/${GH_REPO}/releases/generate-notes" "${args[@]}" --jq '.body // ""' 2>/dev/null)" && [[ -n "$generated" ]]; then
+            printf '%s\n' "$generated" >> release-notes.md
+          else
+            printf 'Built from `%s`.\n' "$RELEASE_REF" >> release-notes.md
+          fi
+
       # A preview release gets a warning instead of generated notes. Generated
       # notes would list every commit since the previous preview, which is
       # unmerged branch history no one should read as a changelog, and would
@@ -1017,14 +1068,21 @@ jobs:
       - name: Write preview release notes
         if: needs.preflight.outputs.release_channel == 'preview'
         shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ needs.preflight.outputs.ref }}
         run: |
-          cat > release-notes.md <<'EOF'
+          product_name="T3 Code"
+          if [[ "$GH_REPO" != "pingdotgg/t3code" ]]; then
+            product_name="Rook"
+          fi
+          cat > release-notes.md <<EOF
           > [!WARNING]
           > **This is a preview build. Do not install it unless you know exactly why you are here.**
           >
-          > Preview builds are cut by maintainers from unreleased branches to exercise the release pipeline. They can be broken, receive no fixes, are never offered as updates, and are not supported. If you want T3 Code, install the [latest release](https://github.com/pingdotgg/t3code/releases/latest) or a nightly instead.
+          > Preview builds are cut by maintainers from unreleased branches to exercise the release pipeline. They can be broken, receive no fixes, are never offered as updates, and are not supported. If you want ${product_name}, install the [latest release](https://github.com/${GH_REPO}/releases/latest) or a nightly instead.
 
-          Built from `${{ needs.preflight.outputs.ref }}`.
+          Built from \`${RELEASE_REF}\`.
           EOF
 
       - name: Publish release
@@ -1051,8 +1109,8 @@ jobs:
           tag_name: ${{ needs.preflight.outputs.tag }}
           target_commitish: ${{ needs.preflight.outputs.ref }}
           name: ${{ needs.preflight.outputs.release_name }}
-          generate_release_notes: ${{ needs.preflight.outputs.release_channel != 'preview' }}
-          body_path: ${{ needs.preflight.outputs.release_channel == 'preview' && 'release-notes.md' || '' }}
+          generate_release_notes: ${{ hashFiles('release-notes.md') == '' }}
+          body_path: ${{ hashFiles('release-notes.md') != '' && 'release-notes.md' || '' }}
           prerelease: ${{ needs.preflight.outputs.is_prerelease }}
           draft: ${{ needs.preflight.outputs.is_prerelease }}
           make_latest: ${{ needs.preflight.outputs.make_latest }}
@@ -1078,8 +1136,8 @@ jobs:
   update_feed:
     name: Check the update feed
     needs: [preflight, release]
-    if: ${{ !cancelled() && github.repository == 'pingdotgg/t3code' && ((github.event_name == 'schedule' && vars.PAUSE_NIGHTLY != 'true') || needs.preflight.outputs.release_channel == 'nightly') }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: ${{ !cancelled() && ((github.event_name == 'schedule' && vars.PAUSE_NIGHTLY != 'true') || needs.preflight.outputs.release_channel == 'nightly') }}
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: write
@@ -1150,11 +1208,13 @@ jobs:
     runs-on: ubuntu-24.04 # blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     # npm's trusted publisher for `t3` names this environment, which admits only
-    # main and v* tags.
-    environment: production
+    # main and v* tags. Fork builds publish to GitHub Packages with GITHUB_TOKEN.
+    environment:
+      name: ${{ github.repository == 'pingdotgg/t3code' && 'production' || '' }}
     permissions:
       contents: read
       id-token: write
+      packages: write
     steps:
       # Only the nightly check and what setup-ci-deps reads to install Node and npm.
       - name: Checkout
@@ -1207,26 +1267,49 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
+          pkg_name="$(tar -xzOf npm-packages/t3.tgz package/package.json | jq -r .name)"
           built="$(tar -xzOf npm-packages/t3.tgz package/package.json | jq -r .version)"
           if [[ "$built" != "$RELEASE_VERSION" ]]; then
-            echo "::error::npm-launcher holds t3@$built, expected t3@$RELEASE_VERSION." >&2
+            echo "::error::npm-launcher holds ${pkg_name}@${built}, expected ${pkg_name}@${RELEASE_VERSION}." >&2
             exit 1
           fi
 
       - name: Publish the npm launcher
         env:
           DIST_TAG: ${{ needs.preflight.outputs.cli_dist_tag }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           # The ./ keeps npm from reading the path as a GitHub owner/repo spec.
-          if ! npm publish --access public --tag "$DIST_TAG" --provenance ./npm-packages/t3.tgz; then
-            echo "::error::npm publish failed. Make sure package t3 has a trusted publisher registered for .github/workflows/release.yml (see docs/operations/03_release.md)." >&2
-            exit 1
+          if [[ "${GITHUB_REPOSITORY}" == "pingdotgg/t3code" ]]; then
+            if ! npm publish --access public --tag "$DIST_TAG" --provenance ./npm-packages/t3.tgz; then
+              echo "::error::npm publish failed. Make sure package t3 has a trusted publisher registered for .github/workflows/release.yml (see docs/operations/03_release.md)." >&2
+              exit 1
+            fi
+          else
+            pkg_json="$(tar -xzOf npm-packages/t3.tgz package/package.json)"
+            pkg_name="$(printf '%s' "$pkg_json" | jq -r .name)"
+            registry="$(printf '%s' "$pkg_json" | jq -r '.publishConfig.registry // "https://npm.pkg.github.com"')"
+            registry_host="${registry#https://}"
+            registry_host="${registry_host#http://}"
+            registry_host="${registry_host%/}"
+            scope="${pkg_name%%/*}"
+            npmrc="$RUNNER_TEMP/github-packages.npmrc"
+            {
+              if [[ "$pkg_name" == @*/* ]]; then
+                echo "${scope}:registry=${registry}"
+              else
+                echo "registry=${registry}"
+              fi
+              echo "//${registry_host}/:_authToken=\${NODE_AUTH_TOKEN}"
+            } > "$npmrc"
+            NPM_CONFIG_USERCONFIG="$npmrc" npm publish --tag "$DIST_TAG" ./npm-packages/t3.tgz
           fi
 
   publish_aur:
     name: Publish AUR package
     needs: [preflight, release]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel != 'preview' }}
+    if: ${{ !failure() && !cancelled() && github.repository == 'pingdotgg/t3code' && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel != 'preview' }}
     uses: ./.github/workflows/publish-aur.yml
     with:
       release_tag: ${{ needs.preflight.outputs.tag }}
@@ -1242,7 +1325,7 @@ jobs:
   build_web:
     name: Build hosted web app
     needs: [preflight, relay_public_config]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.preflight.outputs.release_channel != 'preview' }}
+    if: ${{ !cancelled() && github.repository == 'pingdotgg/t3code' && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && needs.preflight.outputs.release_channel != 'preview' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     outputs:
@@ -1270,12 +1353,14 @@ jobs:
           install-args: --filter=@t3tools/scripts... --filter=@t3tools/web...
 
       - name: Download relay client tracing config
+        if: github.repository == 'pingdotgg/t3code'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: relay-client-tracing-config
           path: ${{ runner.temp }}/relay-client-tracing
 
       - name: Load relay client tracing config
+        if: github.repository == 'pingdotgg/t3code'
         shell: bash
         run: |
           config_path="$RUNNER_TEMP/relay-client-tracing/relay-client-tracing.env"
@@ -1345,7 +1430,7 @@ jobs:
   deploy_web:
     name: Deploy hosted web app
     needs: [preflight, build_web, release, publish_cli]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.build_web.result == 'success' && needs.release.result == 'success' && needs.publish_cli.result == 'success' && needs.preflight.outputs.release_channel != 'preview' }}
+    if: ${{ !failure() && !cancelled() && github.repository == 'pingdotgg/t3code' && needs.preflight.result == 'success' && needs.build_web.result == 'success' && needs.release.result == 'success' && needs.publish_cli.result == 'success' && needs.preflight.outputs.release_channel != 'preview' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     env:
@@ -1431,7 +1516,7 @@ jobs:
   build_marketing:
     name: Build marketing site
     needs: [preflight]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.release_channel == 'nightly' }}
+    if: ${{ !cancelled() && github.repository == 'pingdotgg/t3code' && needs.preflight.result == 'success' && needs.preflight.outputs.release_channel == 'nightly' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     outputs:
@@ -1511,7 +1596,7 @@ jobs:
   deploy_marketing:
     name: Deploy marketing site
     needs: [preflight, build_marketing, release]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.build_marketing.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel == 'nightly' }}
+    if: ${{ !failure() && !cancelled() && github.repository == 'pingdotgg/t3code' && needs.preflight.result == 'success' && needs.build_marketing.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel == 'nightly' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     env:
@@ -1566,7 +1651,7 @@ jobs:
   # dependency code, so that token never shares a runner with any.
   finalize:
     name: Finalize release
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel == 'stable' }}
+    if: ${{ !failure() && !cancelled() && github.repository == 'pingdotgg/t3code' && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel == 'stable' }}
     needs: [preflight, release]
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
@@ -1641,6 +1726,7 @@ jobs:
     name: Announce release on Discord
     if: |
       always() && !cancelled() &&
+      github.repository == 'pingdotgg/t3code' &&
       needs.preflight.result == 'success' &&
       needs.preflight.outputs.release_channel != 'preview' &&
       needs.relay_public_config.result == 'success' &&

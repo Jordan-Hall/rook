@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ServerNpmReleaseError } from "@t3tools/contracts";
+import { DISTRIBUTIONS } from "@t3tools/shared/distribution";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -159,4 +160,33 @@ it.effect.each(["--registry=https://example.com"])(
       const service = yield* makeService(() => Effect.die("invalid specs must not spawn npm"));
       expect(Result.isFailure(yield* service.get({ spec }).pipe(Effect.result))).toBe(true);
     }),
+);
+
+it.effect("resolves non-upstream distributions from GitHub Releases without spawning npm", () =>
+  Effect.gen(function* () {
+    const urls: string[] = [];
+    const service = yield* NpmRelease.make(DISTRIBUTIONS.rook).pipe(
+      Effect.provideService(ProcessRunner.ProcessRunner, {
+        run: () => Effect.die("fork release lookups must not spawn npm"),
+      }),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) => {
+          urls.push(request.url);
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(JSON.stringify([{ tag_name: "v0.1.17", draft: false }])),
+            ),
+          );
+        }),
+      ),
+      Effect.provide(NodeServices.layer),
+    );
+
+    expect(yield* service.get({ spec: "latest" })).toEqual({ version: "0.1.17" });
+    expect(urls).toEqual([
+      "https://api.github.com/repos/Jordan-Hall/rook/releases?per_page=100&page=1",
+    ]);
+  }),
 );

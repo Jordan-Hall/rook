@@ -15,6 +15,14 @@ import {
   type DirectoryRecord,
 } from "@electron/asar";
 
+import {
+  DISTRIBUTION_ENV,
+  DISTRIBUTIONS,
+  findDistribution,
+  isUpstreamDistribution,
+  unknownDistributionMessage,
+  type Distribution,
+} from "@t3tools/shared/distribution";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
@@ -2649,17 +2657,41 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
   yield* generateMacIconSet(sourcePng, iconIcnsPath, tmpRoot, path, verbose);
 });
 
+export class DesktopUnknownDistributionError extends Schema.TaggedError<DesktopUnknownDistributionError>()(
+  "DesktopUnknownDistributionError",
+  { value: Schema.String },
+) {
+  override get message(): string {
+    return unknownDistributionMessage(this.value);
+  }
+}
+
+export const resolveDesktopDistribution = Effect.fn("resolveDesktopDistribution")(function* () {
+  const id = yield* Config.String(DISTRIBUTION_ENV).pipe(Config.withDefault(""));
+  const distribution = findDistribution(id);
+  if (distribution === undefined) {
+    return yield* new DesktopUnknownDistributionError({ value: id });
+  }
+  return distribution;
+});
+
 export const stageDesktopDmgBackground = Effect.fn("stageDesktopDmgBackground")(function* (
   stageResourcesDir: string,
   channel: "latest" | "nightly",
   verbose: boolean,
+  distribution: Distribution = DISTRIBUTIONS.t3code,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const sourcePath = path.join(stageResourcesDir, "dmg", `dmg-background-${channel}.svg`);
+  const repoRoot = yield* RepoRoot;
+  const sourcePath =
+    distribution.iconDirectory !== null
+      ? path.join(repoRoot, distribution.iconDirectory, `dmg-background-${channel}.svg`)
+      : path.join(stageResourcesDir, "dmg", `dmg-background-${channel}.svg`);
   if (!(yield* fs.exists(sourcePath))) {
     return yield* new DesktopDmgBackgroundSourceMissingError({ channel, sourcePath });
   }
+  yield* fs.makeDirectory(path.join(stageResourcesDir, "dmg"), { recursive: true });
 
   for (const output of [
     { suffix: "", width: 640, height: 432 },
@@ -2686,6 +2718,7 @@ const stageLinuxIcons = Effect.fn("build-desktop-artifact.stageLinuxIcons")(func
   stageResourcesDir: string,
   sourcePng: string,
   verbose: boolean,
+  prebuiltIconsDir?: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -2702,12 +2735,16 @@ const stageLinuxIcons = Effect.fn("build-desktop-artifact.stageLinuxIcons")(func
   const iconsDir = path.join(stageResourcesDir, "icons");
   yield* fs.makeDirectory(iconsDir, { recursive: true });
   for (const iconSize of LINUX_ICON_SIZES) {
-    yield* stageLinuxIconSize(
-      sourcePng,
-      path.join(iconsDir, `${iconSize}x${iconSize}.png`),
-      iconSize,
-      verbose,
-    );
+    const targetPng = path.join(iconsDir, `${iconSize}x${iconSize}.png`);
+    const prebuiltPng =
+      prebuiltIconsDir === undefined
+        ? undefined
+        : path.join(prebuiltIconsDir, `${iconSize}x${iconSize}.png`);
+    if (prebuiltPng !== undefined && (yield* fs.exists(prebuiltPng))) {
+      yield* fs.copyFile(prebuiltPng, targetPng);
+    } else {
+      yield* stageLinuxIconSize(sourcePng, targetPng, iconSize, verbose);
+    }
   }
 });
 
@@ -2815,15 +2852,21 @@ export function resolveDesktopRuntimeDependencies(
 
 export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig")(function* (
   updateChannel: "latest" | "nightly",
+  distribution: Distribution = DISTRIBUTIONS.t3code,
+  options?: { readonly fallbackToDistribution?: boolean },
 ) {
   const env = yield* Config.all({
     updateRepository: Config.String("T3CODE_DESKTOP_UPDATE_REPOSITORY").pipe(Config.option),
     githubRepository: Config.String("GITHUB_REPOSITORY").pipe(Config.option),
   });
+  const fallbackRepo =
+    !isUpstreamDistribution(distribution) && options?.fallbackToDistribution !== false
+      ? distribution.releaseRepository
+      : "";
   const rawRepo = (
     Option.getOrUndefined(env.updateRepository)?.trim() ||
     Option.getOrUndefined(env.githubRepository)?.trim() ||
-    ""
+    fallbackRepo
   ).trim();
   if (!rawRepo) return undefined;
 
@@ -2851,8 +2894,21 @@ export function resolveDesktopWebAssetBrand(version: string): WebAssetBrand {
   return resolveWebAssetBrandForChannel(resolveDesktopUpdateChannel(version));
 }
 
-export function resolveDesktopBuildIconAssets(version: string): DesktopBuildIconAssets {
-  if (resolveDesktopUpdateChannel(version) === "nightly") {
+export function resolveDesktopBuildIconAssets(
+  version: string,
+  distribution: Distribution = DISTRIBUTIONS.t3code,
+): DesktopBuildIconAssets {
+  const isNightly = resolveDesktopUpdateChannel(version) === "nightly";
+  if (distribution.iconDirectory !== null) {
+    const prefix = isNightly ? "nightly-" : "";
+    const dir = distribution.iconDirectory;
+    return {
+      macIconPng: `${dir}/${prefix}macos-1024.png`,
+      linuxIconPng: `${dir}/${prefix}linux-1024.png`,
+      windowsIconIco: `${dir}/${prefix}windows.ico`,
+    };
+  }
+  if (isNightly) {
     return {
       macIconPng: BRAND_ASSET_PATHS.nightlyMacIconPng,
       linuxIconPng: BRAND_ASSET_PATHS.nightlyLinuxIconPng,
@@ -2882,10 +2938,15 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
   return `${trimmed.slice(0, versionSeparator)}/${trimmed.slice(versionSeparator + 1)}`;
 }
 
-export function resolveDesktopProductName(version: string): string {
-  return resolveDesktopUpdateChannel(version) === "nightly"
-    ? "T3 Code (Nightly)"
-    : (desktopPackageJson.productName ?? "T3 Code");
+export function resolveDesktopProductName(
+  version: string,
+  distribution: Distribution = DISTRIBUTIONS.t3code,
+): string {
+  const isNightly = resolveDesktopUpdateChannel(version) === "nightly";
+  if (isUpstreamDistribution(distribution)) {
+    return isNightly ? "T3 Code (Nightly)" : (desktopPackageJson.productName ?? "T3 Code");
+  }
+  return isNightly ? `${distribution.productName} (Nightly)` : distribution.productName;
 }
 
 export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
@@ -2903,12 +2964,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     | undefined,
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
+  distribution: Distribution = DISTRIBUTIONS.t3code,
 ) {
+  const productName = resolveDesktopProductName(version, distribution);
+  const displayProduct = distribution.productName;
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
-    appId: DESKTOP_APP_ID,
-    productName: resolveDesktopProductName(version),
-    artifactName: "T3-Code-${version}-${arch}.${ext}",
+    appId: distribution.appId,
+    productName,
+    artifactName: `${distribution.artifactPrefix}-\${version}-\${arch}.\${ext}`,
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
     // binary as Node, and that mode still accepts inspector flags.
@@ -2953,7 +3017,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
   buildConfig.publish = null;
   if (!isDesktopPreviewVersion(version)) {
-    const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
+    const publishConfig = yield* resolveGitHubPublishConfig(updateChannel, distribution, {
+      fallbackToDistribution: !mockUpdates,
+    });
     if (publishConfig) {
       buildConfig.publish = [publishConfig];
     } else if (mockUpdates) {
@@ -2976,24 +3042,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       extendInfo: {
         // macOS 26 offers Messages/Mail codes in every text field unless opted out.
         NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true,
-        NSLocalNetworkUsageDescription:
-          "T3 Code connects to devices on your local network for remote environments and commands run by terminals and coding agents.",
-        NSCalendarsUsageDescription:
-          "Commands you run in T3 Code may need access to your calendars.",
-        NSCalendarsFullAccessUsageDescription:
-          "Commands you run in T3 Code may need to read and write your calendar events.",
-        NSCalendarsWriteOnlyAccessUsageDescription:
-          "Commands you run in T3 Code may need to add events to your calendars.",
-        NSScreenCaptureUsageDescription:
-          "T3 Code captures the active window when you use the window capture shortcut.",
-        NSCameraUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents use the camera.",
-        NSMicrophoneUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents use the microphone.",
-        NSAppleEventsUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents control other apps.",
-        NSSpeechRecognitionUsageDescription:
-          "T3 Code transcribes your dictation on this Mac when you choose Apple Speech.",
+        NSLocalNetworkUsageDescription: `${displayProduct} connects to devices on your local network for remote environments and commands run by terminals and coding agents.`,
+        NSCalendarsUsageDescription: `Commands you run in ${displayProduct} may need access to your calendars.`,
+        NSCalendarsFullAccessUsageDescription: `Commands you run in ${displayProduct} may need to read and write your calendar events.`,
+        NSCalendarsWriteOnlyAccessUsageDescription: `Commands you run in ${displayProduct} may need to add events to your calendars.`,
+        NSScreenCaptureUsageDescription: `${displayProduct} captures the active window when you use the window capture shortcut.`,
+        NSCameraUsageDescription: `${displayProduct} lets commands run by terminals and coding agents use the camera.`,
+        NSMicrophoneUsageDescription: `${displayProduct} lets commands run by terminals and coding agents use the microphone.`,
+        NSAppleEventsUsageDescription: `${displayProduct} lets commands run by terminals and coding agents control other apps.`,
+        NSSpeechRecognitionUsageDescription: `${displayProduct} transcribes your dictation on this Mac when you choose Apple Speech.`,
         // macOS lists an app under Default web browser only when it opens web
         // pages as documents as well as http and https links (see protocols).
         CFBundleDocumentTypes: [
@@ -3007,7 +3064,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       },
       protocols: [
         {
-          name: "T3 Code",
+          name: displayProduct,
           schemes: ["t3code", "t3code-dev"],
         },
         {
@@ -3029,7 +3086,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac" && target === "dmg") {
     buildConfig.dmg = {
       // Finder caches DMG backgrounds by volume name; give each installer its own.
-      title: `${resolveDesktopProductName(version)} ${version} Installer`,
+      title: `${productName} ${version} Installer`,
       background: `dmg/dmg-background-${updateChannel}.png`,
       window: {
         width: 640,
@@ -3053,21 +3110,21 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.afterPack = path.join(repoRoot, "scripts/linux-after-pack.ts");
     buildConfig.linux = {
       target: target === "AppImage" ? [target, "deb"] : [target],
-      executableName: "t3code",
+      executableName: distribution.executableName,
       icon: "icons",
       category: "Development",
       synopsis: "Desktop GUI for coding agents",
-      maintainer: "T3 Tools <hello@t3.codes>",
+      maintainer: distribution.maintainer,
       protocols: [
         {
-          name: "T3 Code",
+          name: displayProduct,
           schemes: ["t3code", "t3code-dev"],
         },
       ],
       desktop: {
         entry: {
           // Match Electron's WM_CLASS from setDesktopName so docks use this launcher.
-          StartupWMClass: "com.t3tools.T3Code",
+          StartupWMClass: distribution.linuxDesktopEntryId,
         },
       },
     };
@@ -3075,14 +3132,20 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     if (buildConfig.publish) {
       buildConfig.appImage = {
         artifactName:
-          updateChannel === "nightly" ? "T3-Code-Nightly-${arch}.${ext}" : "T3-Code-${arch}.${ext}",
+          updateChannel === "nightly"
+            ? `${distribution.artifactPrefix}-Nightly-\${arch}.\${ext}`
+            : `${distribution.artifactPrefix}-\${arch}.\${ext}`,
       };
     }
+    const metainfoSource =
+      distribution.iconDirectory !== null
+        ? path.join(repoRoot, distribution.iconDirectory, `${distribution.appId}.metainfo.xml`)
+        : path.join(repoRoot, "apps/desktop/resources/linux/com.t3tools.t3code.metainfo.xml");
     buildConfig.deb = {
       // FPM runs outside the staged app directory, so source paths must be absolute.
       fpm: [
-        `${path.join(repoRoot, "apps/desktop/resources/linux/com.t3tools.t3code.metainfo.xml")}=/usr/share/metainfo/com.t3tools.t3code.metainfo.xml`,
-        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/t3code/copyright`,
+        `${metainfoSource}=/usr/share/metainfo/${distribution.appId}.metainfo.xml`,
+        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/${distribution.executableName}/copyright`,
       ],
       // Debian 13 and Ubuntu 24.04 use 64-bit-time names; retain old-name fallbacks.
       depends: [
@@ -3137,6 +3200,7 @@ const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(f
   stageResourcesDir: string,
   iconAssets: DesktopBuildIconAssets,
   verbose: boolean,
+  prebuiltLinuxIconsDir?: string,
 ) {
   if (platform === "mac") {
     yield* stageMacIcons(stageResourcesDir, iconAssets.macIconPng, verbose);
@@ -3144,7 +3208,12 @@ const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(f
   }
 
   if (platform === "linux") {
-    yield* stageLinuxIcons(stageResourcesDir, iconAssets.linuxIconPng, verbose);
+    yield* stageLinuxIcons(
+      stageResourcesDir,
+      iconAssets.linuxIconPng,
+      verbose,
+      prebuiltLinuxIconsDir,
+    );
     return;
   }
 
@@ -3942,9 +4011,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       }),
   });
 
+  const distribution = yield* resolveDesktopDistribution();
   const appVersion =
     options.version ?? resolveTaggedSourceVersion(repoRoot, serverPackageJson.version);
-  const iconAssets = resolveDesktopBuildIconAssets(appVersion);
+  const iconAssets = resolveDesktopBuildIconAssets(appVersion, distribution);
   const commitHash = yield* resolveGitCommitHash(repoRoot);
   const mkdir = options.keepStage ? fs.makeTempDirectory : fs.makeTempDirectoryScoped;
   const stageRoot = yield* mkdir({
@@ -4035,7 +4105,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   }
 
   const webAssetBrand = resolveDesktopWebAssetBrand(appVersion);
-  yield* applyWebBrandAssets(webAssetBrand, "apps/server/dist/client");
+  yield* applyWebBrandAssets(webAssetBrand, "apps/server/dist/client", distribution);
   yield* Effect.log(`[desktop-artifact] Applied ${webAssetBrand} web client branding.`);
   yield* validateBundledClientAssets(path.dirname(bundledClientEntry));
 
@@ -4047,6 +4117,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   yield* Effect.log("[desktop-artifact] Staging release app...");
   yield* fs.copy(distDirs.desktopDist, path.join(stageAppDir, "apps/desktop/dist-electron"));
   yield* fs.copy(distDirs.desktopResources, stageResourcesDir);
+  if (!isUpstreamDistribution(distribution)) {
+    yield* fs.remove(path.join(stageResourcesDir, "dmg"), { recursive: true, force: true });
+    yield* fs.remove(path.join(stageResourcesDir, "linux"), { recursive: true, force: true });
+  }
   if (options.platform === "linux") {
     const extensionDir = path.join(stageAppDir, "apps/desktop/gnome-extension");
     yield* fs.makeDirectory(extensionDir, { recursive: true });
@@ -4062,6 +4136,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       stageResourcesDir,
       resolveDesktopUpdateChannel(appVersion),
       options.verbose,
+      distribution,
     );
   }
   if (options.platform !== "win") {
@@ -4099,6 +4174,14 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     verbose: options.verbose,
   });
 
+  const prebuiltLinuxIconsDir =
+    distribution.iconDirectory === null
+      ? undefined
+      : path.join(
+          repoRoot,
+          distribution.iconDirectory,
+          resolveDesktopUpdateChannel(appVersion) === "nightly" ? "nightly-icons" : "icons",
+        );
   yield* assertPlatformBuildResources(
     options.platform,
     stageResourcesDir,
@@ -4108,6 +4191,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       windowsIconIco: path.join(repoRoot, iconAssets.windowsIconIco),
     },
     options.verbose,
+    prebuiltLinuxIconsDir,
   );
 
   // electron-builder is filtering out stageResourcesDir directory in the AppImage for production
@@ -4172,7 +4256,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: "t3code",
+    name: distribution.executableName,
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
@@ -4180,11 +4264,12 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     ...(macWebAuthn ? { t3codeWebAuthn: macWebAuthn } : {}),
     private: true,
     packageManager: rootPackageJson.packageManager,
-    description:
-      "T3 Code is an open-source desktop app for coding agents. Work with your existing agent subscriptions, review code changes, and run commands in your projects. Connect from desktop, web, or mobile to continue working remotely.",
+    description: isUpstreamDistribution(distribution)
+      ? "T3 Code is an open-source desktop app for coding agents. Work with your existing agent subscriptions, review code changes, and run commands in your projects. Connect from desktop, web, or mobile to continue working remotely."
+      : `${distribution.productName} is an open-source desktop app for coding agents (${distribution.upstreamNotice ?? "unofficial fork"}).`,
     license: "MIT",
-    homepage: "https://t3.codes",
-    author: "T3 Tools",
+    homepage: distribution.homepage,
+    author: distribution.author,
     main: "apps/desktop/dist-electron/boot.cjs",
     build: yield* createBuildConfig(
       options.platform,
@@ -4201,6 +4286,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
         : undefined,
       bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
       options.arch,
+      distribution,
     ),
     dependencies: stageDependencies,
     devDependencies: {
@@ -4364,7 +4450,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   if (options.platform === "win") {
     yield* validateWindowsPackagedPayload({
       stageDistDir,
-      appExecutableName: `${resolveDesktopProductName(appVersion)}.exe`,
+      appExecutableName: `${resolveDesktopProductName(appVersion, distribution)}.exe`,
       targetArch: options.arch,
       appVersion,
       expectWslRuntime: bundlesWslRuntime({

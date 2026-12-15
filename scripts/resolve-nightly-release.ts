@@ -10,6 +10,13 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
+import {
+  DISTRIBUTION_ENV,
+  DISTRIBUTIONS,
+  findDistribution,
+  unknownDistributionMessage,
+  type Distribution,
+} from "@t3tools/shared/distribution";
 
 export interface NightlyReleaseMetadata {
   readonly baseVersion: string;
@@ -104,12 +111,22 @@ const CHANNEL_RELEASE_LABELS: Record<PrereleaseChannel, string> = {
   preview: "Preview (maintainer test build, do not install)",
 };
 
+export class NightlyReleaseUnknownDistributionError extends Schema.TaggedError<NightlyReleaseUnknownDistributionError>()(
+  "NightlyReleaseUnknownDistributionError",
+  { value: Schema.String },
+) {
+  override get message(): string {
+    return unknownDistributionMessage(this.value);
+  }
+}
+
 export const resolveNightlyReleaseMetadata = (
   baseVersion: string,
   date: string,
   runNumber: number,
   sha: string,
   channel: PrereleaseChannel = "nightly",
+  distribution: Distribution = DISTRIBUTIONS.t3code,
 ) => {
   const shortSha = sha.slice(0, 12);
   const version = `${baseVersion}-${channel}.${date}.${runNumber}`;
@@ -117,7 +134,7 @@ export const resolveNightlyReleaseMetadata = (
     baseVersion,
     version,
     tag: `v${version}`,
-    name: `T3 Code ${CHANNEL_RELEASE_LABELS[channel]} ${version} (${shortSha})`,
+    name: `${distribution.productName} ${CHANNEL_RELEASE_LABELS[channel]} ${version} (${shortSha})`,
     shortSha,
   };
 };
@@ -221,12 +238,23 @@ const command = Command.make(
     ),
   },
   ({ date, runNumber, sha, channel, githubOutput, root }) =>
-    readDesktopBaseVersion(Option.getOrUndefined(root)).pipe(
-      Effect.map((baseVersion) =>
-        resolveNightlyReleaseMetadata(baseVersion, date, runNumber, sha, channel),
-      ),
-      Effect.flatMap((metadata) => writeNightlyReleaseOutput(metadata, githubOutput)),
-    ),
+    Effect.gen(function* () {
+      const id = yield* Config.String(DISTRIBUTION_ENV).pipe(Config.withDefault(""));
+      const distribution = findDistribution(id);
+      if (distribution === undefined) {
+        return yield* new NightlyReleaseUnknownDistributionError({ value: id });
+      }
+      const baseVersion = yield* readDesktopBaseVersion(Option.getOrUndefined(root));
+      const metadata = resolveNightlyReleaseMetadata(
+        baseVersion,
+        date,
+        runNumber,
+        sha,
+        channel,
+        distribution,
+      );
+      yield* writeNightlyReleaseOutput(metadata, githubOutput);
+    }),
 ).pipe(Command.withDescription("Resolve nightly release version metadata."));
 
 if (import.meta.main) {

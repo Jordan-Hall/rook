@@ -9,6 +9,7 @@ import {
   type DesktopUpdateCheckResult,
   type DesktopUpdateState,
 } from "@t3tools/contracts";
+import { BUILD_DISTRIBUTION, isDistributionReleaseFeed } from "@t3tools/shared/distribution";
 import { errorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -496,9 +497,8 @@ export const make = Effect.gen(function* () {
           )
       : false;
 
-  const officialFeed = Option.exists(
-    appUpdateYmlConfig,
-    (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
+  const officialFeed = Option.exists(appUpdateYmlConfig, (feed) =>
+    isDistributionReleaseFeed(feed, BUILD_DISTRIBUTION),
   );
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
