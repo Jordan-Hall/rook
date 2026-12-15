@@ -1192,3 +1192,51 @@ export function collectProviderUsageLimits(
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
 }
+
+/**
+ * The next model with usage left after `current` hit a limit: the fallback model first, then favorites in order.
+ * Returns null when every candidate is unavailable or limited too.
+ */
+export function pickUsageLimitFailover(input: {
+  readonly current: ModelSelection;
+  readonly fallbackSelection: ModelSelection | null;
+  readonly favorites: ReadonlyArray<{
+    readonly provider: ProviderInstanceId;
+    readonly model: string;
+  }>;
+  readonly providers: readonly ServerProvider[];
+  readonly now: number;
+  readonly settings?: ServerSettings;
+  readonly projectId?: ProjectId | null;
+}): ModelSelection | null {
+  const candidates: ModelSelection[] = [
+    ...(input.fallbackSelection ? [input.fallbackSelection] : []),
+    ...input.favorites.map(
+      (favorite) => ({ instanceId: favorite.provider, model: favorite.model }) as ModelSelection,
+    ),
+  ];
+  for (const candidate of candidates) {
+    if (
+      candidate.instanceId === input.current.instanceId &&
+      candidate.model === input.current.model
+    )
+      continue;
+    const provider = input.providers.find((entry) => entry.instanceId === candidate.instanceId);
+    if (
+      !provider?.enabled ||
+      !provider.installed ||
+      provider.auth.status === "unauthenticated" ||
+      !isProviderAvailable(provider) ||
+      exhaustedUsageWindow(provider, input.now, candidate.model) ||
+      (input.settings &&
+        !resolveProjectProviderInstanceEnabled(
+          input.settings,
+          input.projectId ?? null,
+          provider.instanceId,
+        ))
+    )
+      continue;
+    return candidate;
+  }
+  return null;
+}

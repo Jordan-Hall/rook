@@ -244,6 +244,8 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "updatedAt"
   | "limitRecovery"
   | "snoozedUntil"
+  | "modelSelection"
+  | "projectId"
 >;
 
 export type ProjectionThreadPullRequests = Pick<
@@ -6637,6 +6639,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             pendingRuntimeRequest: null,
             limitRecovery: thread.limitRecovery ?? null,
             snoozedUntil: thread.snoozedUntil ?? null,
+            modelSelection: thread.modelSelection,
+            projectId: thread.projectId,
           });
         }
         return candidates;

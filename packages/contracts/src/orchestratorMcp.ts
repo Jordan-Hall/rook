@@ -742,6 +742,15 @@ export const OrchestratorMcpModelOption = Schema.Struct({
 });
 export type OrchestratorMcpModelOption = typeof OrchestratorMcpModelOption.Type;
 
+export const OrchestratorMcpUsageWindow = Schema.Struct({
+  label: Schema.String,
+  usedPercent: Schema.Number,
+  resetsAt: Schema.optional(IsoDateTime),
+  /** Present when the window meters only these model ids. */
+  models: Schema.optional(Schema.Array(Schema.String)),
+});
+export type OrchestratorMcpUsageWindow = typeof OrchestratorMcpUsageWindow.Type;
+
 export const OrchestratorMcpProviderCapability = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   driverKind: ProviderDriverKind,
@@ -754,8 +763,17 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
       options: Schema.optional(Schema.Array(OrchestratorMcpModelOption)),
       /** Set only on the user's favorite models. */
       favorite: Schema.optional(Schema.Literal(true)),
+      /** Set only while a usage limit blocks this model. Pick another model until `resetsAt`. */
+      usageLimited: Schema.optional(
+        Schema.Struct({
+          window: Schema.String,
+          resetsAt: Schema.optional(IsoDateTime),
+        }),
+      ),
     }),
   ),
+  /** The account's usage windows, most used first. Absent when the provider reports none. */
+  usage: Schema.optional(Schema.Array(OrchestratorMcpUsageWindow)),
   /** Models left out of `models`: unlisted visible models, or matches past the cap with `search`. */
   omittedModels: Schema.optional(NonNegativeInt),
   runtimeModes: Schema.optional(Schema.Array(RuntimeMode)),
