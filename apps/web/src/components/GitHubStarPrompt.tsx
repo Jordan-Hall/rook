@@ -4,6 +4,7 @@ import {
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { BUILD_DISTRIBUTION, isUpstreamDistribution } from "@t3tools/shared/distribution";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -292,6 +293,7 @@ async function starRepository(environmentId: EnvironmentId) {
  * or once the environment's GitHub account starred the repo.
  */
 export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
+  if (!isUpstreamDistribution(BUILD_DISTRIBUTION)) return;
   if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
   try {
     const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;

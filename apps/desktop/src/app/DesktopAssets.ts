@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { BUILD_DISTRIBUTION } from "@t3tools/shared/distribution";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 export interface DesktopIconPaths {
@@ -79,6 +80,15 @@ function resolveSourceTreeIconPath(
   ext: keyof DesktopIconPaths,
 ): string | undefined {
   if (environment.isPackaged || ext === "icns") return undefined;
+  if (BUILD_DISTRIBUTION.iconDirectory !== null) {
+    const fileName =
+      ext === "ico"
+        ? "windows.ico"
+        : environment.platform === "darwin"
+          ? "macos-1024.png"
+          : "linux-1024.png";
+    return environment.path.join(environment.rootDir, BUILD_DISTRIBUTION.iconDirectory, fileName);
+  }
   const brand = environment.isDevelopment ? "dev" : "prod";
   const fileNames = sourceTreeIconFileNames[brand];
   const fileName =

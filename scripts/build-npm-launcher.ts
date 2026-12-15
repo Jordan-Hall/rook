@@ -2,6 +2,7 @@
 // GitHub archives avoid npm scanning delays; output <output-dir>/t3/ and publishable t3.tgz.
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -11,6 +12,16 @@ import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import {
+  DISTRIBUTION_ENV,
+  DISTRIBUTIONS,
+  type Distribution,
+  findDistribution,
+  isUpstreamDistribution,
+  releaseDownloadBaseUrl,
+  releasesPageUrl,
+  unknownDistributionMessage,
+} from "@t3tools/shared/distribution";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 import serverPackageJson from "../apps/server/package.json" with { type: "json" };
@@ -30,9 +41,22 @@ export class NpmLauncherCommandFailedError extends Schema.TaggedError<NpmLaunche
   }
 }
 
+export class NpmLauncherUnknownDistributionError extends Schema.TaggedError<NpmLauncherUnknownDistributionError>()(
+  "NpmLauncherUnknownDistributionError",
+  { value: Schema.String },
+) {
+  override get message(): string {
+    return unknownDistributionMessage(this.value);
+  }
+}
+
 /** engines requires import.meta.dirname and fetch. `t3code` is read back by npmReleaseDatabaseMigration. */
-export function npmLauncherPackageManifest(version: string, databaseMigration: number) {
-  return {
+export function npmLauncherPackageManifest(
+  version: string,
+  databaseMigration: number,
+  distribution: Distribution = DISTRIBUTIONS.t3code,
+) {
+  const upstream = {
     name: NPM_LAUNCHER_PACKAGE_NAME,
     version,
     description:
@@ -44,6 +68,56 @@ export function npmLauncherPackageManifest(version: string, databaseMigration: n
     engines: { node: ">=20.11" },
     t3code: { databaseMigration },
   };
+  if (isUpstreamDistribution(distribution)) return upstream;
+  return {
+    ...upstream,
+    name: distribution.npmPackageName,
+    description: `${distribution.productName} CLI (${distribution.upstreamNotice}). Downloads the self-contained executable for this platform from the GitHub Release.`,
+    repository: {
+      ...serverPackageJson.repository,
+      url: `https://github.com/${distribution.releaseRepository}`,
+    },
+    bin: { [distribution.cliBinName]: "./bin/t3.mjs" },
+    publishConfig: { registry: distribution.npmRegistry },
+    t3code: {
+      databaseMigration,
+      productName: distribution.productName,
+      cliBinName: distribution.cliBinName,
+      releaseBaseUrl: releaseDownloadBaseUrl(distribution),
+      releasesUrl: releasesPageUrl(distribution),
+    },
+  };
+}
+
+function forkLauncherReadme(distribution: Distribution): string {
+  const scope = distribution.npmPackageName.startsWith("@")
+    ? distribution.npmPackageName.split("/")[0]
+    : undefined;
+  const npmrcBlock = scope
+    ? [
+        "```ini",
+        `${scope}:registry=${distribution.npmRegistry}`,
+        `//${new URL(distribution.npmRegistry).host}/:_authToken=YOUR_GITHUB_TOKEN`,
+        "```",
+      ].join("\n")
+    : "";
+  return [
+    `# ${distribution.productName} CLI`,
+    "",
+    `> ${distribution.upstreamNotice ?? ""}`,
+    "",
+    `Installs and runs the self-contained ${distribution.productName} CLI binary from [GitHub Releases](${releasesPageUrl(distribution)}).`,
+    "",
+    "## Install from GitHub Packages",
+    "",
+    npmrcBlock,
+    "",
+    "```sh",
+    `npm install -g ${distribution.npmPackageName}`,
+    `${distribution.cliBinName} --help`,
+    "```",
+    "",
+  ].join("\n");
 }
 
 /** Highest server migration id, from the `NNN_Name.ts` files the server registers. */
@@ -63,6 +137,7 @@ const latestServerMigrationId = Effect.fn("latestServerMigrationId")(function* (
 export const buildNpmLauncher = Effect.fn("buildNpmLauncher")(function* (input: {
   readonly version: string;
   readonly outputDir: string;
+  readonly distribution?: Distribution;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -80,15 +155,24 @@ export const buildNpmLauncher = Effect.fn("buildNpmLauncher")(function* (input: 
   yield* fs.writeFileString(
     path.join(stageDir, "package.json"),
     `${yield* encodePackageJson(
-      npmLauncherPackageManifest(input.version, yield* latestServerMigrationId()),
+      npmLauncherPackageManifest(
+        input.version,
+        yield* latestServerMigrationId(),
+        input.distribution,
+      ),
     )}\n`,
   );
   yield* fs.copyFile(path.join(sourceDir, "t3.mjs"), path.join(stageDir, "bin/t3.mjs"));
   yield* fs.chmod(path.join(stageDir, "bin/t3.mjs"), 0o755);
   yield* fs.copyFile(path.join(sourceDir, "bin.mjs"), path.join(stageDir, "dist/bin.mjs"));
-  const readme = yield* path.fromFileUrl(new URL("../apps/server/README.md", import.meta.url));
-  if (yield* fs.exists(readme)) {
-    yield* fs.copyFile(readme, path.join(stageDir, "README.md"));
+  const distribution = input.distribution ?? DISTRIBUTIONS.t3code;
+  if (isUpstreamDistribution(distribution)) {
+    const readme = yield* path.fromFileUrl(new URL("../apps/server/README.md", import.meta.url));
+    if (yield* fs.exists(readme)) {
+      yield* fs.copyFile(readme, path.join(stageDir, "README.md"));
+    }
+  } else {
+    yield* fs.writeFileString(path.join(stageDir, "README.md"), forkLauncherReadme(distribution));
   }
 
   const packageDir = path.join(input.outputDir, NPM_LAUNCHER_PACKAGE_NAME);
@@ -120,7 +204,15 @@ const command = Command.make(
     ),
     outputDir: Flag.String("output-dir").pipe(Flag.withDefault("npm-packages")),
   },
-  buildNpmLauncher,
+  (flags) =>
+    Effect.gen(function* () {
+      const id = yield* Config.String(DISTRIBUTION_ENV).pipe(Config.withDefault(""));
+      const distribution = findDistribution(id);
+      if (distribution === undefined) {
+        return yield* new NpmLauncherUnknownDistributionError({ value: id });
+      }
+      return yield* buildNpmLauncher({ ...flags, distribution });
+    }),
 ).pipe(Command.withDescription("Build the t3 npm launcher package."));
 
 if (import.meta.main) {

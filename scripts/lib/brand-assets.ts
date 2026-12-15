@@ -1,3 +1,5 @@
+import { DISTRIBUTIONS, type Distribution } from "../../packages/shared/src/distribution.ts";
+
 export const BRAND_ASSET_PATHS = {
   developmentIconComposerProject: "assets/dev/app-icon.icon",
   developmentIosIconPng: "assets/dev/blueprint-ios-1024.png",
@@ -91,7 +93,38 @@ const WEB_ICON_SOURCE_PATHS_BY_BRAND = {
 export function resolveWebIconOverrides(
   brand: WebAssetBrand,
   targetDirectory: string,
+  distribution: Distribution = DISTRIBUTIONS.t3code,
 ): ReadonlyArray<IconOverride> {
+  if (distribution.iconDirectory !== null) {
+    const prefix = brand === "nightly" ? "nightly-web-" : "web-";
+    const dir = distribution.iconDirectory;
+    return [
+      {
+        sourceRelativePath: `${dir}/${prefix}favicon.ico`,
+        targetRelativePath: `${targetDirectory}/${WEB_ICON_TARGET_FILENAMES.faviconIco}`,
+      },
+      {
+        sourceRelativePath: `${dir}/${prefix}favicon-16x16.png`,
+        targetRelativePath: `${targetDirectory}/${WEB_ICON_TARGET_FILENAMES.favicon16Png}`,
+      },
+      {
+        sourceRelativePath: `${dir}/${prefix}favicon-32x32.png`,
+        targetRelativePath: `${targetDirectory}/${WEB_ICON_TARGET_FILENAMES.favicon32Png}`,
+      },
+      {
+        sourceRelativePath: `${dir}/${prefix}apple-touch-180.png`,
+        targetRelativePath: `${targetDirectory}/${WEB_ICON_TARGET_FILENAMES.appleTouchIconPng}`,
+      },
+      {
+        sourceRelativePath: `${dir}/${prefix}icon-192x192.png`,
+        targetRelativePath: `${targetDirectory}/${WEB_ICON_TARGET_FILENAMES.icon192Png}`,
+      },
+      {
+        sourceRelativePath: `${dir}/${prefix}icon-512x512.png`,
+        targetRelativePath: `${targetDirectory}/${WEB_ICON_TARGET_FILENAMES.icon512Png}`,
+      },
+    ];
+  }
   const sourcePaths = WEB_ICON_SOURCE_PATHS_BY_BRAND[brand];
   return [
     {

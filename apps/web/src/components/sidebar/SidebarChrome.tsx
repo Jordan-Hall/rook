@@ -17,6 +17,7 @@ import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
+import { BUILD_DISTRIBUTION, isUpstreamDistribution } from "@t3tools/shared/distribution";
 import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -173,9 +174,10 @@ function HistoryNavigationButton({
 
 function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
+  const isUpstream = isUpstreamDistribution(BUILD_DISTRIBUTION);
   return (
     <Link
-      aria-label={gt`T3 Code home`}
+      aria-label={isUpstream ? gt`T3 Code home` : BUILD_DISTRIBUTION.productName}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
@@ -188,9 +190,13 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+  const isUpstream = isUpstreamDistribution(BUILD_DISTRIBUTION);
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
+      <T3Wordmark
+        aria-label={isUpstream ? "T3" : BUILD_DISTRIBUTION.productName}
+        className="h-[1cap] w-auto shrink-0"
+      />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
@@ -198,7 +204,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
         )}
       >
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Code"}
+        {isUpstream ? "Code" : BUILD_DISTRIBUTION.productName}
       </span>
     </span>
   );

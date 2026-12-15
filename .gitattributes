@@ -8,3 +8,13 @@ packages/source-control-github/schema/** linguist-generated
 packages/issue-tracker-linear/schema/** linguist-generated
 apps/server/schema/** linguist-generated
 **/*.graphql.ts linguist-generated
+
+# Keep fork-owned Rook branding assets when merging upstream/main.
+README.md merge=ours
+assets/** merge=ours
+apps/web/public/favicon* merge=ours
+apps/web/public/apple-touch-icon.png merge=ours
+apps/web/public/icon-*.png merge=ours
+apps/web/public/manifest.webmanifest merge=ours
+apps/desktop/resources/dmg/** merge=ours
+.github/readme/** merge=ours

@@ -14,8 +14,9 @@ import * as NodeEvents from "node:events";
 import * as NodeHttp from "node:http";
 
 import { npmReleaseDatabaseMigration } from "@t3tools/shared/cliRelease";
+import { DISTRIBUTIONS } from "@t3tools/shared/distribution";
 
-import { buildNpmLauncher } from "./build-npm-launcher.ts";
+import { buildNpmLauncher, npmLauncherPackageManifest } from "./build-npm-launcher.ts";
 
 const VERSION = "1.2.3";
 const decodeManifest = Schema.decodeEffect(
@@ -354,5 +355,37 @@ fs.readFileSync = (file, ...rest) => {
           [],
         );
       }),
+  );
+
+  it.effect("builds a GitHub Packages launcher manifest and README for the Rook distribution", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "rook-npm-launcher-test-" });
+
+      const manifest = npmLauncherPackageManifest(VERSION, 42, DISTRIBUTIONS.rook);
+      assert.equal(manifest.name, "@jordan-hall/rook");
+      assert.deepStrictEqual(manifest.bin, { rook: "./bin/t3.mjs" });
+      assert.deepStrictEqual((manifest as { publishConfig?: { registry: string } }).publishConfig, {
+        registry: "https://npm.pkg.github.com",
+      });
+      assert.include(manifest.description, DISTRIBUTIONS.rook.upstreamNotice ?? "");
+      assert.equal(manifest.repository.url, "https://github.com/Jordan-Hall/rook");
+      assert.equal(npmReleaseDatabaseMigration(manifest), 42);
+
+      const output = yield* buildNpmLauncher({
+        version: VERSION,
+        outputDir: path.join(root, "out"),
+        distribution: DISTRIBUTIONS.rook,
+      });
+      const builtManifest = yield* decodeManifest(
+        yield* fs.readFileString(path.join(output.packageDir, "package.json")),
+      );
+      assert.equal(builtManifest.name, "@jordan-hall/rook");
+      assert.deepStrictEqual(builtManifest.bin, { rook: "./bin/t3.mjs" });
+      const readme = yield* fs.readFileString(path.join(output.packageDir, "README.md"));
+      assert.include(readme, DISTRIBUTIONS.rook.upstreamNotice ?? "");
+      assert.include(readme, "@jordan-hall:registry=https://npm.pkg.github.com");
+    }),
   );
 });

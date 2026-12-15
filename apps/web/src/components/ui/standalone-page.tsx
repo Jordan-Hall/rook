@@ -1,3 +1,4 @@
+import { BUILD_DISTRIBUTION, isUpstreamDistribution } from "@t3tools/shared/distribution";
 import type { ReactNode } from "react";
 
 import { T3Wordmark } from "../T3Wordmark";
@@ -20,13 +21,20 @@ export function StandalonePageHeader({
   readonly title: ReactNode;
   readonly description: ReactNode;
 }) {
+  const isUpstream = isUpstreamDistribution(BUILD_DISTRIBUTION);
   return (
     <>
       <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-        <span className="flex items-baseline gap-1.5" role="img" aria-label="T3 Code">
+        <span
+          className="flex items-baseline gap-1.5"
+          role="img"
+          aria-label={BUILD_DISTRIBUTION.productName}
+        >
           <T3Wordmark className="h-3 w-auto shrink-0 text-foreground" aria-hidden />
-          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-          <span className="text-lg font-medium tracking-tight">Code</span>
+          <span className="text-lg font-medium tracking-tight">
+            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+            {isUpstream ? "Code" : BUILD_DISTRIBUTION.productName}
+          </span>
         </span>
         {context ? <span className="text-sm">{context}</span> : null}
       </div>

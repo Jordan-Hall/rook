@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Logger from "effect/Logger";
@@ -9,7 +10,11 @@ import * as Path from "effect/Path";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { DEVELOPMENT_ICON_OVERRIDES } from "../../../scripts/lib/brand-assets.ts";
+import { DISTRIBUTION_ENV, DISTRIBUTIONS, findDistribution } from "@t3tools/shared/distribution";
+import {
+  DEVELOPMENT_ICON_OVERRIDES,
+  resolveWebIconOverrides,
+} from "../../../scripts/lib/brand-assets.ts";
 import { cliAssets } from "../../../scripts/lib/cli-assets.ts";
 import { findEsmImportsOfExternalPackages } from "../../../scripts/lib/cli-executable-imports.ts";
 import rootPackageJson from "../../../package.json" with { type: "json" };
@@ -49,7 +54,15 @@ const applyDevelopmentIconOverrides = Effect.fn("applyDevelopmentIconOverrides")
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
 
-  for (const override of DEVELOPMENT_ICON_OVERRIDES) {
+  const distribution =
+    findDistribution(yield* Config.String(DISTRIBUTION_ENV).pipe(Config.withDefault(""))) ??
+    DISTRIBUTIONS.t3code;
+  const overrides =
+    distribution.iconDirectory === null
+      ? DEVELOPMENT_ICON_OVERRIDES
+      : resolveWebIconOverrides("development", "dist/client", distribution);
+
+  for (const override of overrides) {
     const sourcePath = path.join(repoRoot, override.sourceRelativePath);
     const targetPath = path.join(serverDir, override.targetRelativePath);
 

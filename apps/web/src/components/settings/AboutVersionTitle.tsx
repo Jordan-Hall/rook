@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { BUILD_DISTRIBUTION } from "@t3tools/shared/distribution";
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import { APP_VERSION } from "../../branding";
@@ -50,6 +51,9 @@ export function AboutVersionTitle() {
           }
         />
       </code>
+      {BUILD_DISTRIBUTION.upstreamNotice === null ? null : (
+        <span className="text-2xs text-muted-foreground">{BUILD_DISTRIBUTION.upstreamNotice}</span>
+      )}
     </span>
   );
 }

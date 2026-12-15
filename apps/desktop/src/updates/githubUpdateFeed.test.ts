@@ -1,5 +1,6 @@
 import * as NodeModule from "node:module";
 
+import { DISTRIBUTIONS, releaseRepositoryParts } from "@t3tools/shared/distribution";
 import { GitHubProvider } from "electron-updater/out/providers/GitHubProvider.js";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -103,5 +104,46 @@ describe("GitHubProvider nightly lookup", () => {
     await expect(offeredRelease([nightly(4606)], undefined, undefined, timeout)).rejects.toBe(
       timeout,
     );
+  });
+
+  it("reads the Rook fork's update-feed pointer when configured for Jordan-Hall/rook", async () => {
+    const { owner, repo } = releaseRepositoryParts(DISTRIBUTIONS.rook);
+    const paths: string[] = [];
+    const provider = new GitHubProvider(
+      { provider: "github", owner, repo },
+      {
+        allowPrerelease: true,
+        channel: "nightly",
+        currentVersion: semver.parse("0.1.17-nightly.20261215.1"),
+        fullChangelog: true,
+      } as ProviderArgs[1],
+      {
+        isUseMultipleRangeRequest: false,
+        platform: "linux",
+        executor: {
+          request: async ({ path = "" }: { readonly path?: string | null }) => {
+            paths.push(path ?? "");
+            if (path === `/${owner}/${repo}/releases.atom`) {
+              return `<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" type="text/html" href="https://github.com/${owner}/${repo}/releases/tag/v0.1.17-nightly.20261215.1"/><title>v0.1.17-nightly.20261215.1</title><content type="html">older feed notes</content></entry></feed>`;
+            }
+            if (path === `/${owner}/${repo}/releases/download/update-feed/nightly.json`) {
+              return JSON.stringify({
+                tag_name: "v0.1.17-nightly.20261215.2",
+                name: "Rook Nightly 0.1.17-nightly.20261215.2",
+                body: "fork pointer notes",
+              });
+            }
+            if (path?.endsWith("/nightly-linux.yml")) {
+              return "version: 0.1.17-nightly.20261215.2\npath: Rook-Nightly-x86_64.AppImage\nsha512: abc\n";
+            }
+            throw new Error(`Unexpected path: ${path}`);
+          },
+        },
+      } as ProviderArgs[2],
+    );
+
+    const latest = await provider.getLatestVersion();
+    expect(latest.tag).toBe("v0.1.17-nightly.20261215.2");
+    expect(paths).toContain("/Jordan-Hall/rook/releases/download/update-feed/nightly.json");
   });
 });

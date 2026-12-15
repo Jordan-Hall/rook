@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="864" viewBox="0 0 640 432">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="432" fill="url(#bg)"/>
+  <g transform="translate(32, 22) scale(0.42)" fill="#E0F2FE">
+    <path d="M14 8H22V15H28V8H36V15H42V8H50V22L44 27L46 45H50V50H53V56H11V50H14V45H18L20 27L14 22V8Z"/>
+  </g>
+  <text x="320" y="104" fill="#F8FAFC" font-family="Helvetica, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle">Drag Rook into Applications.</text>
+  <path d="M270 204Q320 179 370 204M358 190L370 204L351 209" stroke="#7DD3FC" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="320" y="367" fill="#CBD5E1" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="middle">Once copied, open it from Applications.</text>
+</svg>

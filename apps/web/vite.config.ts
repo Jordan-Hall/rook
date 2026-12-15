@@ -13,7 +13,14 @@ import pdfjsPkg from "pdfjs-dist/package.json" with { type: "json" };
 
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
+import { isUpstreamDistribution } from "@t3tools/shared/distribution";
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
+import {
+  buildDistribution,
+  distributionBrandingPlugin,
+  distributionDefine,
+  distributionWebAssetsPlugin,
+} from "../../scripts/lib/build-distribution";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
@@ -52,7 +59,7 @@ const configuredReleaseChannel =
 const configuredDesktopUpdateRepository =
   process.env.T3CODE_DESKTOP_UPDATE_REPOSITORY?.trim() ||
   process.env.GITHUB_REPOSITORY?.trim() ||
-  "";
+  buildDistribution(repoEnv).releaseRepository;
 const configuredHostedAppUrl = (() => {
   const explicitHostedAppUrl = process.env.VITE_HOSTED_APP_URL?.trim();
   if (explicitHostedAppUrl) {
@@ -378,12 +385,27 @@ function bootstrapTitlePlugin(): Plugin {
       development = !config.isProduction;
     },
     transformIndexHtml(html) {
+      const distribution = buildDistribution(repoEnv);
       const stageLabel = resolveWebAppStageLabel({
         hostedAppChannel: configuredHostedAppChannel,
         development,
       });
-      const title = formatAppDisplayName({ baseName: "T3 Code", stageLabel });
-      return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      const title = formatAppDisplayName({
+        baseName: distribution.productName,
+        stageLabel,
+      });
+      const titled = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      if (isUpstreamDistribution(distribution)) return titled;
+      return titled
+        .replace(
+          'aria-label="T3 Code splash screen"',
+          `aria-label="${distribution.productName} splash screen"`,
+        )
+        .replace('alt="T3 Code"', `alt="${distribution.productName}"`)
+        .replace(
+          "T3 Code opens when it's done.",
+          `${distribution.productName} opens when it's done.`,
+        );
     },
   };
 }
@@ -410,6 +432,13 @@ export default defineConfig(({ command, mode }) => {
     assetsInclude: ["**/*.wasm"],
     plugins: [
       bootstrapTitlePlugin(),
+      distributionBrandingPlugin(repoEnv),
+      distributionWebAssetsPlugin(
+        repoEnv,
+        configuredHostedAppChannel === "nightly" || configuredReleaseChannel === "nightly"
+          ? "nightly"
+          : "production",
+      ),
       devCompressionPlugin(),
       desktopFrontendPlugin(),
       chunkCycleGuardPlugin(),
@@ -472,6 +501,7 @@ export default defineConfig(({ command, mode }) => {
       ),
       "import.meta.env.VITE_RELEASE_CHANNEL": JSON.stringify(configuredReleaseChannel),
       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
+      ...distributionDefine(repoEnv),
     },
     resolve: {
       tsconfigPaths: true,
@@ -547,7 +577,10 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
+    worker: {
+      format: "es",
+      plugins: () => [wholeCjkFontsOnlyPlugin(), distributionBrandingPlugin(repoEnv)],
+    },
     test: {
       projects: [
         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),

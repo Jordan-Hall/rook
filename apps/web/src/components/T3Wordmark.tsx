@@ -1,6 +1,25 @@
+import { BUILD_DISTRIBUTION } from "@t3tools/shared/distribution";
 import type { SVGProps } from "react";
 
+declare const __T3CODE_BUILD_DISTRIBUTION__: string | undefined;
+
+const IS_UPSTREAM =
+  typeof __T3CODE_BUILD_DISTRIBUTION__ === "string"
+    ? __T3CODE_BUILD_DISTRIBUTION__ === "t3code"
+    : BUILD_DISTRIBUTION.id === "t3code";
+
 export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
+  if (!IS_UPSTREAM) {
+    return (
+      <svg {...props} viewBox="11 8 42 48" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M14 8H22V15H28V8H36V15H42V8H50V22L44 27L46 45H50V50H53V56H11V50H14V45H18L20 27L14 22V8Z"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg {...props} viewBox="15.5309 37 94.3941 56.96" xmlns="http://www.w3.org/2000/svg">
       <path

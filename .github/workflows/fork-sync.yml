@@ -1,0 +1,276 @@
+name: Upstream Fork Sync
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      trigger_nightly:
+        description: "Trigger nightly release workflow when main advances"
+        required: false
+        default: true
+        type: boolean
+      mirror_stable:
+        description: "Trigger stable release workflow for a newly merged upstream vX.Y.Z tag"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    name: Sync upstream main and mirror releases
+    if: github.repository != 'pingdotgg/t3code'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UPSTREAM_REPO: pingdotgg/t3code
+      CONFLICT_LABEL: upstream-sync-conflict
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+          persist-credentials: true
+
+      - id: merge
+        name: Fetch and merge upstream/main
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          # Keep upstream tags in an isolated ref namespace so origin's tags stay untouched.
+          git fetch --no-tags upstream \
+            +refs/heads/main:refs/remotes/upstream/main \
+            +refs/tags/v*:refs/upstream-tags/v*
+
+          before_sha="$(git rev-parse HEAD)"
+          upstream_sha="$(git rev-parse refs/remotes/upstream/main)"
+          echo "before_sha=$before_sha" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+
+          if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+            echo "Fork main is already up to date with upstream/main ($upstream_sha)."
+            echo "status=up-to-date" >> "$GITHUB_OUTPUT"
+            echo "advanced=false" >> "$GITHUB_OUTPUT"
+            echo "after_sha=$before_sha" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config merge.ours.driver true
+
+          merged=false
+          if git merge --no-edit --no-ff refs/remotes/upstream/main \
+            -m "chore(sync): merge upstream/main (${upstream_sha:0:10})"; then
+            merged=true
+          else
+            # Keep fork-deleted upstream README assets deleted if upstream edits them.
+            while IFS= read -r conflict_path; do
+              if [[ "$conflict_path" == .github/readme/* ]]; then
+                git rm -f -- "$conflict_path" >/dev/null 2>&1 || true
+              fi
+            done < <(git diff --name-only --diff-filter=U)
+            if [[ -z "$(git diff --name-only --diff-filter=U)" ]]; then
+              git commit --no-edit
+              merged=true
+            fi
+          fi
+
+          if [[ "$merged" == "true" ]]; then
+            push_log="$RUNNER_TEMP/fork-sync-push.log"
+            if git push origin HEAD:main 2>"$push_log"; then
+              after_sha="$(git rev-parse HEAD)"
+              echo "Merged upstream/main ($upstream_sha) and pushed $after_sha."
+              echo "status=merged" >> "$GITHUB_OUTPUT"
+              echo "advanced=true" >> "$GITHUB_OUTPUT"
+              echo "after_sha=$after_sha" >> "$GITHUB_OUTPUT"
+            else
+              cat "$push_log" >&2
+              git reset --hard "$before_sha"
+              echo "status=push-failed" >> "$GITHUB_OUTPUT"
+              echo "advanced=false" >> "$GITHUB_OUTPUT"
+              echo "after_sha=$before_sha" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            git diff --name-only --diff-filter=U | sort > "$RUNNER_TEMP/fork-sync-conflicts.txt"
+            git merge --abort
+            echo "Merge conflict with upstream/main ($upstream_sha)."
+            cat "$RUNNER_TEMP/fork-sync-conflicts.txt"
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+            echo "advanced=false" >> "$GITHUB_OUTPUT"
+            echo "after_sha=$before_sha" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update or close conflict issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SYNC_STATUS: ${{ steps.merge.outputs.status }}
+          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream_sha }}
+          AFTER_SHA: ${{ steps.merge.outputs.after_sha }}
+        run: |
+          set -euo pipefail
+
+          gh label create "$CONFLICT_LABEL" \
+            --color "D93F0B" \
+            --description "Automatic upstream sync requires manual intervention" \
+            --force >/dev/null
+
+          open_issues="$(gh issue list --state open --label "$CONFLICT_LABEL" --json number --jq '.[].number')"
+
+          if [[ "$SYNC_STATUS" == "conflict" || "$SYNC_STATUS" == "push-failed" ]]; then
+            body_file="$RUNNER_TEMP/fork-sync-issue.md"
+            run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+            if [[ "$SYNC_STATUS" == "conflict" ]]; then
+              {
+                echo "Automatic merge from \`${UPSTREAM_REPO}@${UPSTREAM_SHA:0:12}\` into \`main\` failed with merge conflicts. Nothing was pushed."
+                echo ""
+                echo "### Conflicting files"
+                while IFS= read -r file; do
+                  [[ -n "$file" ]] && echo "- \`$file\`"
+                done < "$RUNNER_TEMP/fork-sync-conflicts.txt"
+                echo ""
+                echo "### How to resolve"
+                echo '```sh'
+                echo "git checkout main"
+                echo "git fetch upstream main"
+                echo "git merge upstream/main"
+                echo "# resolve conflicts, test, then:"
+                echo "git push origin main"
+                echo '```'
+                echo ""
+                echo "Workflow run: ${run_url}"
+              } > "$body_file"
+              issue_title="Upstream sync conflict with ${UPSTREAM_REPO}"
+            else
+              {
+                echo "Merged \`${UPSTREAM_REPO}@${UPSTREAM_SHA:0:12}\` cleanly, but pushing to \`main\` failed."
+                echo ""
+                echo "If upstream modified files under \`.github/workflows/\`, configure repository secret \`FORK_SYNC_TOKEN\` (a PAT with \`contents: write\` and \`workflows: write\` / classic \`repo\` + \`workflow\` scopes) so automated sync can push workflow updates."
+                echo ""
+                echo "### Push error"
+                echo '```text'
+                cat "$RUNNER_TEMP/fork-sync-push.log"
+                echo '```'
+                echo ""
+                echo "Workflow run: ${run_url}"
+              } > "$body_file"
+              issue_title="Upstream sync push blocked for ${UPSTREAM_REPO}"
+            fi
+
+            existing="$(printf '%s\n' "$open_issues" | head -n 1)"
+            if [[ -n "$existing" ]]; then
+              gh issue edit "$existing" --title "$issue_title" --body-file "$body_file"
+              echo "::warning::Updated existing ${CONFLICT_LABEL} issue #${existing}."
+            else
+              created="$(gh issue create --title "$issue_title" --label "$CONFLICT_LABEL" --body-file "$body_file")"
+              echo "::warning::Opened ${CONFLICT_LABEL} issue: ${created}"
+            fi
+            exit 0
+          fi
+
+          if [[ -n "$open_issues" ]]; then
+            while IFS= read -r num; do
+              [[ -z "$num" ]] && continue
+              gh issue close "$num" \
+                --comment "Resolved automatically: \`main\` is synced with \`${UPSTREAM_REPO}@${UPSTREAM_SHA:0:12}\` at \`${AFTER_SHA:0:12}\`."
+            done <<< "$open_issues"
+          fi
+
+      - id: release_state
+        name: Check active release runs and unmirrored stable tags
+        if: steps.merge.outputs.status == 'merged' || steps.merge.outputs.status == 'up-to-date'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          active_runs="$(
+            gh api "repos/${GH_REPO}/actions/workflows/release.yml/runs?branch=main&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting")] | length' \
+              2>/dev/null || echo "0"
+          )"
+          echo "Active release.yml runs on main: $active_runs"
+          echo "release_active=$([[ "$active_runs" -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+          # Collect upstream stable vX.Y.Z tags whose commits are already merged into fork main.
+          upstream_merged=()
+          while IFS= read -r ref; do
+            [[ -z "$ref" ]] && continue
+            tag="${ref#refs/upstream-tags/}"
+            if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              if git merge-base --is-ancestor "${ref}^{commit}" HEAD 2>/dev/null; then
+                upstream_merged+=("$tag")
+              fi
+            fi
+          done < <(git for-each-ref --format='%(refname)' refs/upstream-tags/)
+
+          origin_tags="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' | sed 's|^refs/tags/||; s|\^{}$||' | sort -u)"
+          origin_releases="$(gh api --paginate "repos/${GH_REPO}/releases?per_page=100" --jq '.[].tag_name' 2>/dev/null || true)"
+
+          UPSTREAM_MERGED="$(printf '%s\n' "${upstream_merged[@]:-}")" \
+          ORIGIN_TAGS="$origin_tags" \
+          ORIGIN_RELEASES="$origin_releases" \
+          node - <<'EOF' >> "$GITHUB_OUTPUT"
+          const { selectStableTagToMirror } = require("./.github/scripts/fork-sync.cjs");
+          const lines = (value) => (value || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+          const candidate = selectStableTagToMirror({
+            upstreamMergedTags: lines(process.env.UPSTREAM_MERGED),
+            originTags: lines(process.env.ORIGIN_TAGS),
+            originReleaseTags: lines(process.env.ORIGIN_RELEASES),
+          });
+          console.log(`stable_tag=${candidate ? candidate.tag : ""}`);
+          console.log(`stable_version=${candidate ? candidate.version : ""}`);
+          EOF
+
+      - id: trigger_stable
+        name: Trigger mirrored stable release
+        if: |
+          (steps.merge.outputs.status == 'merged' || steps.merge.outputs.status == 'up-to-date') &&
+          steps.release_state.outputs.stable_version != '' &&
+          steps.release_state.outputs.release_active != 'true' &&
+          (github.event_name != 'workflow_dispatch' || inputs.mirror_stable)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+          STABLE_VERSION: ${{ steps.release_state.outputs.stable_version }}
+        run: |
+          set -euo pipefail
+          echo "Triggering mirrored stable release for v${STABLE_VERSION} on main."
+          gh workflow run release.yml --ref main -f channel=stable -f "version=${STABLE_VERSION}"
+          echo "triggered=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger nightly release
+        if: |
+          steps.merge.outputs.advanced == 'true' &&
+          steps.trigger_stable.outputs.triggered != 'true' &&
+          steps.release_state.outputs.release_active != 'true' &&
+          vars.PAUSE_NIGHTLY != 'true' &&
+          (github.event_name != 'workflow_dispatch' || inputs.trigger_nightly)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "Triggering nightly release on main after upstream sync."
+          gh workflow run release.yml --ref main -f channel=nightly

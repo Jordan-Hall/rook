@@ -105,21 +105,26 @@ on:
         default: true
         type: boolean
       clerk_publishable_key:
-        required: true
+        required: false
+        default: ""
         type: string
       clerk_jwt_template:
-        required: true
+        required: false
+        default: ""
         type: string
       clerk_cli_oauth_client_id:
-        required: true
+        required: false
+        default: ""
         type: string
       relay_url:
-        required: true
+        required: false
+        default: ""
         type: string
 
 # electron-builder leaves the default arch (x64) out of the unpacked app's
 # directory name.
 env:
+  T3CODE_DISTRIBUTION: ${{ github.repository == 'pingdotgg/t3code' && '' || 'rook' }}
   UNPACKED_DIR: ${{ inputs.platform }}-${{ inputs.arch != 'x64' && format('{0}-', inputs.arch) || '' }}unpacked
 
 permissions:
@@ -133,7 +138,7 @@ jobs:
     runs-on: ${{ inputs.runner }}
     # Windows waits for the Linux CLI archive inside its own budget (see
     # "Wait for Linux CLI archive"), so it gets that wait on top of the usual 30.
-    timeout-minutes: ${{ inputs.platform == 'win' && 70 || 30 }}
+    timeout-minutes: ${{ inputs.platform == 'win' && 90 || (github.repository == 'pingdotgg/t3code' && 30 || 60) }}
     env:
       T3CODE_CLERK_PUBLISHABLE_KEY: ${{ inputs.clerk_publishable_key }}
       T3CODE_CLERK_JWT_TEMPLATE: ${{ inputs.clerk_jwt_template }}
@@ -308,8 +313,14 @@ jobs:
       - name: Install jsign
         if: inputs.platform == 'win'
         shell: bash
+        env:
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
         run: |
           set -euo pipefail
+          if [[ -z "${AZURE_TRUSTED_SIGNING_ENDPOINT:-}" ]]; then
+            echo "Skipping jsign (Windows signing disabled)."
+            exit 0
+          fi
           dir="$RUNNER_TEMP/jsign"
           mkdir -p "$dir"
           curl -fsSL --retry 3 --retry-all-errors -o "$dir/jsign.jar" https://github.com/ebourg/jsign/releases/download/7.6/jsign-7.6.jar
@@ -754,7 +765,11 @@ jobs:
             appimage=$(ls "$GITHUB_WORKSPACE"/release/*.AppImage)
             chmod +x "$appimage"
             (cd "$RUNNER_TEMP" && "$appimage" --appimage-extract >/dev/null)
-            xvfb-run -a "${check[@]}" --executable "$RUNNER_TEMP/squashfs-root/t3code"
+            linux_bin="t3code"
+            if [[ "${T3CODE_DISTRIBUTION:-}" == "rook" ]]; then
+              linux_bin="rook"
+            fi
+            xvfb-run -a "${check[@]}" --executable "$RUNNER_TEMP/squashfs-root/${linux_bin}"
           fi
 
       - name: Upload launch check output

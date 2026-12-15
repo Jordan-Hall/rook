@@ -13,6 +13,7 @@ import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { DISTRIBUTIONS } from "@t3tools/shared/distribution";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
@@ -1136,5 +1137,78 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         );
       }),
     ),
+  );
+
+  it.effect("configures Rook branding, icons, and Jordan-Hall/rook feed across platforms", () =>
+    Effect.gen(function* () {
+      const linuxStable = yield* createBuildConfig(
+        "linux",
+        "AppImage",
+        "0.1.17",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        "x64",
+        DISTRIBUTIONS.rook,
+      );
+      assert.equal(linuxStable.appId, "dev.jordanhall.rook");
+      assert.equal(linuxStable.productName, "Rook");
+      assert.equal(linuxStable.artifactName, "Rook-${version}-${arch}.${ext}");
+      assert.deepStrictEqual(linuxStable.publish, [
+        {
+          provider: "github",
+          owner: "Jordan-Hall",
+          repo: "rook",
+          releaseType: "release",
+        },
+      ]);
+      assert.equal((linuxStable.linux as { executableName: string }).executableName, "rook");
+      assert.equal(
+        (linuxStable.linux as { desktop: { entry: { StartupWMClass: string } } }).desktop.entry
+          .StartupWMClass,
+        "dev.jordanhall.Rook",
+      );
+      assert.equal(
+        (linuxStable.appImage as { artifactName: string }).artifactName,
+        "Rook-${arch}.${ext}",
+      );
+      const debFpm = (linuxStable.deb as { fpm: ReadonlyArray<string> }).fpm;
+      assert.isTrue(
+        debFpm.some((entry) =>
+          entry.endsWith(
+            "branding/rook/dev.jordanhall.rook.metainfo.xml=/usr/share/metainfo/dev.jordanhall.rook.metainfo.xml",
+          ),
+        ),
+      );
+
+      const macNightly = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.1.18-nightly.20261215.7",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        "arm64",
+        DISTRIBUTIONS.rook,
+      );
+      assert.equal(macNightly.productName, "Rook (Nightly)");
+      assert.deepStrictEqual(macNightly.publish, [
+        {
+          provider: "github",
+          owner: "Jordan-Hall",
+          repo: "rook",
+          releaseType: "prerelease",
+          channel: "nightly",
+        },
+      ]);
+      assert.equal(
+        (macNightly.dmg as { title: string }).title,
+        "Rook (Nightly) 0.1.18-nightly.20261215.7 Installer",
+      );
+    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
   );
 });
